@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.shadow.Shadow as SombraDifusa
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -132,7 +133,15 @@ fun PantallaInicio(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("EscanerPDF", fontWeight = FontWeight.Bold) },
+                title = {
+                    Image(
+                        painterResource(R.drawable.logo_nombre),
+                        contentDescription = "EscanerPDF",
+                        modifier = Modifier
+                            .height(20.dp)
+                            .semantics { heading() },
+                    )
+                },
                 actions = {
                     BotonCristal(onClick = alCerrarApp, modifier = Modifier.padding(end = 12.dp)) {
                         Icon(painterResource(R.drawable.ic_cerrar), contentDescription = null, Modifier.size(16.dp))

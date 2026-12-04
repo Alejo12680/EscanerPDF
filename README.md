@@ -390,7 +390,12 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - Los valores se leen dentro de `graphicsLayer { }`, no al componer. Así, en cada cuadro de la animación Compose solo redibuja; no vuelve a ejecutar la función completa.
 
 **`inicio/PantallaInicio.kt`**
-- `TopAppBar` con el título en negrita y el botón **Cerrar** (`BotonCristal`, delgado) en `actions`.
+- `TopAppBar` con el botón **Cerrar** (`BotonCristal`, delgado) en `actions`.
+- **El título es una imagen, no un texto:** `Image(painterResource(R.drawable.logo_nombre))`, el mismo "EscanerPDF" con la tipografía Galvitra del logo, de 20 dp de alto.
+  - **Por qué:** un `Text` usa la tipografía del celular. Samsung, OPPO, Xiaomi y otros dejan que el usuario cambie la tipografía de todo el sistema, y entonces el título se veía distinto en cada celular. Una imagen vectorial se ve idéntica en todos.
+  - Con la imagen no hace falta meter el archivo de la tipografía en la app. Así no hay que revisar si su licencia permite repartirla dentro de una app.
+  - `contentDescription = "EscanerPDF"`: TalkBack lee el nombre como si fuera texto. `semantics { heading() }` lo anuncia como título de la pantalla.
+  - Al ser una imagen, no cambia de tamaño si el usuario agranda la letra del celular. Para un logo es lo deseado.
 - **Escanear** ya no es un botón: es `DeslizarParaEscanear`, puesto en el espacio `bottomBar` del `Scaffold`. El `Scaffold` le resta su alto al contenido, así la lista y la portada nunca quedan tapadas por la barra.
 - **Portada sin documentos** (`SinDocumentos`), al estilo de las pantallas de bienvenida: ilustración, título en negrita ("Escanea tus hojas en segundos"), descripción en gris y una invitación en azul ("Desliza el botón de abajo para empezar"). La ilustración usa `Modifier.weight(1f, fill = false)`: ocupa como máximo el espacio que sobra después de los textos, así que en una pantalla pequeña se achica en vez de empujar el texto fuera de la pantalla.
 - `LaunchedEffect(Unit) { refrescar() }`: recarga la lista cada vez que se entra.
@@ -522,6 +527,7 @@ Con Compose no hay un layout XML por pantalla: la Activity llama a `enableEdgeTo
 **El logo viene de Illustrator.** El archivo `logo del escaner.ai` del Escritorio es por dentro un PDF, así que se pudo leer con Python (PyMuPDF): cada figura (hoja, renglones, línea roja, "+", bandeja) se convirtió a un `<path>` de `VectorDrawable`, y las letras de "EscanerPDF" (tipografía Galvitra) a figuras también. Por eso:
 - La app **no** incluye el archivo de la tipografía: el nombre es un dibujo, igual que hace Illustrator con *Texto → Crear contornos*.
 - Todo es vectorial: se ve nítido en cualquier pantalla y pesa pocos KB.
+- `logo_nombre` se usa en la bienvenida y como título de Inicio.
 - Se quitó el relleno blanco de la bandeja: sobre fondo blanco no se notaba, pero sobre el fondo azulado parecía una caja blanca. La hoja sí conserva su blanco.
 
 **Ícono adaptable (Android 8+)** — `mipmap-anydpi-v26/ic_launcher.xml` y `ic_launcher_round.xml` tienen tres capas de 108x108 dp:
@@ -730,6 +736,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - **La sesión vive en memoria:** si Android cierra la app en segundo plano a mitad de un escaneo, las páginas no terminadas se pierden (Recorte muestra "La foto ya no está disponible").
 - **Emulador:** su cámara virtual da solo 1280x960 y OpenCV corre traducido de ARM a x86 (lento). Sirve para probar el flujo, no la calidad.
 - **Tamaño del APK (~44 MB):** OpenCV ocupa ~17 MB comprimido (dos arquitecturas). PdfBox trae BouncyCastle (para PDFs cifrados, que no usamos), que suma varios MB.
+- **Tipografía del celular:** el resto de los textos (botones, mensajes, nombres de los PDF) usa la tipografía del sistema. Si el usuario la cambia en su celular, esos textos cambian también. Es lo normal en Android y ayuda a quien eligió una letra más legible. Solo el nombre de la app es fijo, porque es parte del logo.
 - **Avisos de lint que quedan, y por qué no importan:**
 
   | Aviso | Por qué |
@@ -752,4 +759,5 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.
+- [ ] Tipografía propia para toda la app (un archivo `.ttf` con licencia libre en `res/font`, por ejemplo Inter o Nunito), si se quiere que ningún texto cambie con la tipografía del celular.
 - [ ] Release con R8 (`isMinifyEnabled = true`) para reducir el APK (requiere reglas `-keep` para OpenCV y PdfBox).

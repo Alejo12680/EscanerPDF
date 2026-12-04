@@ -41,4 +41,16 @@ class LogicaPuraTest {
     fun limpiarNombre_vacio_usaNombrePorDefecto() {
         assertEquals("Documento", RepositorioDocumentos.limpiarNombre("   "))
     }
+
+    @Test
+    fun limpiarNombre_quitaCaracteresInvisiblesYDeControl() {
+        assertEquals("Notasfdp.exe", RepositorioDocumentos.limpiarNombre("Notas‮fdp.exe"))
+        assertEquals("Tarea final", RepositorioDocumentos.limpiarNombre("Tarea\u0000\n final​"))
+    }
+
+    @Test
+    fun limpiarNombre_sinPuntosAlInicio() {
+        assertEquals("oculto", RepositorioDocumentos.limpiarNombre(" ..oculto"))
+        assertEquals("Documento", RepositorioDocumentos.limpiarNombre(".."))
+    }
 }

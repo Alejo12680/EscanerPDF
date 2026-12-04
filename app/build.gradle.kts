@@ -67,7 +67,9 @@ dependencies {
     implementation(libs.androidx.exifinterface)
 
     implementation(libs.opencv)
-    implementation(libs.pdfbox.android)
+    implementation(libs.pdfbox.android) {
+        exclude(group = "org.bouncycastle")
+    }
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

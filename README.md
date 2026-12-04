@@ -22,8 +22,9 @@ App Android para estudiantes que fotografía hojas y las convierte en PDF. Funci
 6. [Kotlin para quien viene de Java](#6-kotlin-para-quien-viene-de-java)
 7. [Conceptos de Jetpack Compose usados](#7-conceptos-de-jetpack-compose-usados)
 8. [Compilar, instalar y probar](#8-compilar-instalar-y-probar)
-9. [Limitaciones conocidas](#9-limitaciones-conocidas)
-10. [Pendientes e ideas](#10-pendientes-e-ideas)
+9. [Seguridad y privacidad](#9-seguridad-y-privacidad)
+10. [Limitaciones conocidas](#10-limitaciones-conocidas)
+11. [Pendientes e ideas](#11-pendientes-e-ideas)
 
 ---
 
@@ -64,7 +65,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 | **Solo librerías ARM (`abiFilters`)** | Los celulares reales son ARM. Quitar las versiones x86 de OpenCV reduce mucho el APK. |
 | **`useLegacyPackaging = true`** | Comprime las `.so` dentro del APK: archivo más chico para pasarlo por WhatsApp o Drive (se descomprimen al instalar). |
 | **`compileSdk 37`** | `androidx.core` 1.19 y `material3` 1.5 exigen compilar contra Android 37. Se usa 37.0 (no 37.1) porque es lo máximo que soporta AGP 9.1.1. |
-| **`targetSdk 36`** | Ver [sección 9](#targetsdk-36). Coincide con Android 16, el más nuevo de los celulares objetivo. |
+| **`targetSdk 36`** | Ver [sección 10](#targetsdk-36). Coincide con Android 16, el más nuevo de los celulares objetivo. |
 | **Orientación vertical fija, también en la foto** | La app y la foto siempre son verticales, igual que la pantalla. La rotación automática de CameraX está **desactivada**: con el celular acostado sobre la hoja (mirando hacia abajo), el sensor de gravedad no sabe dónde es "arriba" y la foto salía de lado. |
 | **B/N por defecto, con Color y Gris opcionales** | B/N es lo que más usan los estudiantes para apuntes y fotocopias: texto nítido y archivos livianos (~0,3 MB por página). Color sirve para documentos con sellos, firmas en azul o dibujos, y Gris para fotos o sombreados; los dos guardan la hoja tal como se ve, pero pesan más (~1 MB por página). Se quitaron en una versión anterior y volvieron a pedido de los usuarios. |
 | **`largeHeap`** | Margen extra de memoria para fotos de 12 MP en celulares básicos. |
@@ -172,11 +173,12 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 |---|---|
 | `compileSdk { version = release(37) }` | Versión de Android contra la que se compila (APIs disponibles). |
 | `minSdk = 24` | Android mínimo en el que se instala. |
-| `targetSdk = 36` | Versión cuyos comportamientos acepta la app (ver sección 9). |
+| `targetSdk = 36` | Versión cuyos comportamientos acepta la app (ver sección 10). |
 | `versionCode = 2`, `versionName = "1.1"` | `versionCode` es un número entero que Android compara entre APKs: no deja instalar uno con un número **menor** que el instalado, y Play Store exige subirlo en cada publicación. Subirlo en cada entrega también permite saber qué versión tiene cada celular. `versionName` es el texto que ve el usuario en *Ajustes → Apps*. La 1.1 trae los filtros Color y Gris, el B/N con núcleo oscuro y el diseño nuevo. |
 | `ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }` | Va **dentro de `defaultConfig`**. Solo empaqueta las `.so` de procesadores ARM. |
 | `packaging { jniLibs { useLegacyPackaging = true } }` | Comprime las `.so` dentro del APK. |
 | `dependencies` | Compose, Navigation, Lifecycle/ViewModel, CameraX, ExifInterface, OpenCV y PdfBox. |
+| `implementation(libs.pdfbox.android) { exclude(group = "org.bouncycastle") }` | Quita BouncyCastle, la librería de cifrado que trae PdfBox. La app no cifra PDFs y esa versión tenía fallas conocidas (ver sección 9). |
 
 ### 5.2 Manifest y FileProvider
 
@@ -187,11 +189,16 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 - `INTERNET` y `ACCESS_NETWORK_STATE` con `tools:node="remove"`: borran esos permisos si una librería los trae. Gradle avisa *"INTERNET was tagged ... but no other declaration present"*: es buena señal, significa que ninguna librería pidió internet.
 - `screenOrientation="portrait"`: vertical fija. `tools:ignore` silencia el aviso de lint sobre orientación bloqueada.
 - `largeHeap="true"`: más memoria para fotos grandes.
+- `allowBackup="false"` + `dataExtractionRules` + `fullBackupContent`: los PDFs **no** se suben a la copia de seguridad de Google Drive. Solo pasan de un celular a otro cuando el usuario estrena celular y copia los datos por cable o Wi-Fi (Android 12+). Detalles en la sección 9.
 - `android:icon="@mipmap/ic_launcher"` y `android:roundIcon="@mipmap/ic_launcher_round"`: el ícono de la app (ver 5.8).
 - `android:theme="@style/Theme.EscanerPDF"`: el tema de `res/values/themes.xml`, que define cómo se ve la ventana **antes** de que Compose dibuje (ver 5.8).
 - `<provider FileProvider>`: autoridad `${applicationId}.fileprovider`, apunta a `@xml/file_paths`.
 
 **`res/xml/file_paths.xml`** — el FileProvider solo puede compartir `files/pdfs/`. Las fotos y páginas en proceso nunca quedan expuestas.
+
+**`res/xml/data_extraction_rules.xml`** (Android 12+) y **`res/xml/backup_rules.xml`** (Android 6 a 11) — reglas de copia de seguridad:
+- `<cloud-backup>` y `<full-backup-content>` excluyen todo (`<exclude domain="..." path="." />` en cada carpeta de la app).
+- `<device-transfer>` incluye solo `files/pdfs/`: al pasar los datos a un celular nuevo, se van los PDFs, pero no las fotos ni las páginas a medio escanear.
 
 ### 5.3 `datos/`
 
@@ -212,7 +219,12 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 
 **`RepositorioDocumentos.kt`**
 - `listar()`: PDFs de `files/pdfs`, del más nuevo al más viejo.
-- `archivoParaNuevoPdf(nombre)`: usa `limpiarNombre` (cambia `\ / : * ? " < > |` por `_`, recorta a 80 caracteres, usa "Documento" si queda vacío) y `archivoSinRepetir` (agrega ` (2)`, ` (3)`...).
+- `archivoParaNuevoPdf(nombre)`: usa `limpiarNombre` y `archivoSinRepetir` (agrega ` (2)`, ` (3)`...).
+- `limpiarNombre`:
+  1. Quita los caracteres de control (`\p{Cc}`: saltos de línea, el carácter nulo) y los invisibles de formato (`\p{Cf}`), como el que invierte la dirección del texto (U+202E). Con ese carácter, "Notas‮fdp.exe" se **vería** como "Notasexe.pdf": un truco conocido para disfrazar archivos.
+  2. Cambia `\ / : * ? " < > |` por `_`. La `/` es la más importante: sin esto, un nombre como `../algo` podría guardar el archivo fuera de la carpeta de PDFs.
+  3. Quita espacios y puntos al inicio: un archivo que empieza con punto queda **oculto** en muchos exploradores de archivos.
+  4. Recorta a 80 caracteres y usa "Documento" si queda vacío.
 - `uriCompartible(doc)`: URI `content://` del FileProvider.
 - `guardarEnDescargas(doc)`:
   - **Android 10+** (`guardarConMediaStore`, marcada con `@RequiresApi(Q)` porque `MediaStore.Downloads` no existe antes): se inserta un registro en MediaStore con `RELATIVE_PATH = Download/EscanerPDF` e `IS_PENDING = 1` (oculto mientras se escribe), se copian los bytes y se pone `IS_PENDING = 0`. Si falla, se borra el registro.
@@ -353,6 +365,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - `cargarFoto` revisa al terminar si el usuario ya descartó esa foto; si es así, ignora el resultado. Guarda la foto reducida sin filtro en `vistaPreviaOriginal`.
 - `elegirFiltro(nuevo)` vuelve a calcular la vista previa desde `vistaPreviaOriginal` (`mostrarConFiltro`). Si mientras tanto el usuario cambió otra vez de filtro o de foto, el resultado viejo se ignora.
 - `cargarParaVer(pagina)`: función `suspend` que carga la página a ~1500-3000 px para el visor con zoom (en un hilo de E/S).
+- `init { ... }`: al crearse el ViewModel (cuando se abre la app) vacía `files/sesion` y `cache/capturas` en un hilo de E/S. Si Android cerró la app a mitad de un escaneo, las fotos de ese documento no quedan olvidadas en el celular.
 - `crearPdf` mide el tiempo con `SystemClock.elapsedRealtime()` (un reloj que no cambia si el usuario ajusta la hora) y completa la espera mínima con `delay(...)`. Si el tiempo ya pasó, el número es negativo y `delay` no espera nada.
 - `moverEsquina` crea una **lista nueva** (`toMutableList().also { ... }`) en vez de modificar la actual, para que Compose detecte el cambio.
 
@@ -589,7 +602,7 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 
 **`LogicaPuraTest.kt`** — corre en la PC con JUnit (no necesita celular):
 - `ordenarEsquinas` con puntos desordenados y con una hoja girada 30°.
-- `limpiarNombre` con caracteres prohibidos y con nombre vacío.
+- `limpiarNombre` con caracteres prohibidos, con nombre vacío, con caracteres invisibles o de control y con puntos al inicio.
 
 ---
 
@@ -710,7 +723,52 @@ Si el APK sale más grande de lo normal (~44 MB), conviene `./gradlew clean asse
 
 ---
 
-## 9. Limitaciones conocidas
+## 9. Seguridad y privacidad
+
+La app maneja fotos de documentos de estudiantes (tareas, carnés, notas), así que se revisó qué datos salen del celular y qué puede tocar otra app.
+
+### Lo que protege a los estudiantes
+
+| Tema | Cómo está |
+|---|---|
+| **Internet** | La app no tiene el permiso `INTERNET` (`tools:node="remove"` lo borra aunque una librería lo pida). Android no le deja abrir ninguna conexión: nada sale del celular por la app. |
+| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargas". Sin ubicación, contactos, micrófono ni archivos del usuario. |
+| **Dónde quedan los archivos** | En la carpeta privada de la app (`files/` y `cache/`): otras apps no pueden leerla. |
+| **Compartir y Abrir** | El `FileProvider` solo expone `files/pdfs/`, nunca las fotos. Cada vez da permiso de **solo lectura** de **un** PDF a la app que el usuario elige (`FLAG_GRANT_READ_URI_PERMISSION`), y no está exportado (`exported="false"`): ninguna app puede pedirle archivos por su cuenta. |
+| **Datos ocultos en el PDF** | Revisado en un PDF real del OPPO: sin autor, sin fechas, sin programa creador, sin archivos adjuntos ni JavaScript. La foto de adentro **no tiene EXIF**: ni ubicación GPS ni modelo del celular (OpenCV guarda un JPEG limpio). La cámara tampoco guarda la ubicación (no se usa `setLocation`). |
+| **Copia de seguridad** | Apagada hacia Google Drive. La portada promete "tus documentos se quedan en tu celular, sin internet", y la copia automática de Android los habría subido a la nube. Solo se copian los PDFs al pasar los datos a un celular nuevo. |
+| **Fotos olvidadas** | Las fotos y páginas a medio escanear se borran al empezar otro documento y al abrir la app. |
+| **Nombres de archivo** | `limpiarNombre` impide salir de la carpeta (`/`), disfrazar la extensión con caracteres invisibles y crear archivos ocultos. |
+| **Pantallas expuestas** | En la versión de Play Store (release) solo `MainActivity` está exportada (tiene que estarlo para abrirse desde el ícono) y no lee datos de quien la abre. Las pantallas de prueba de Compose (`PreviewActivity`) solo existen en la versión debug (`debugImplementation`). |
+| **Registros (logs)** | La app no escribe nada en el registro del sistema, así que no filtra nombres de documentos. |
+
+### BouncyCastle, quitado
+
+PdfBox trae BouncyCastle 1.72, una librería de cifrado de 2022:
+- Tiene fallas de seguridad públicas (CVE) corregidas en versiones posteriores.
+- Incluye un `TrustManager` que acepta cualquier certificado (el aviso de lint `TrustAllX509TrustManager`). Google Play revisa los APK buscando eso y puede rechazar la app o bloquear actualizaciones.
+- Como la app no tiene internet, nada de eso se podía aprovechar. Pero tampoco se usaba: en PdfBox solo dos clases la necesitan, `PublicKeySecurityHandler` y `SecurityProvider`, y son para **cifrar PDFs con certificados**, cosa que la app nunca hace.
+- Por eso `app/build.gradle.kts` la excluye (`exclude(group = "org.bouncycastle")`). Se comprobó en el emulador que crear PDFs en Color y en B/N sigue funcionando, y el APK pesa ~700 KB menos.
+
+### Lo que depende del usuario
+
+- **"Descargas"** copia el PDF a la carpeta pública `Download/EscanerPDF`: ahí lo ven el explorador de archivos y la computadora al conectar el celular. Borrarlo en la app no borra esa copia.
+- **Compartir** envía el PDF a la app elegida (WhatsApp, Gmail, Drive…). Desde ese momento lo cuida esa app.
+
+### Antes de subir a Play Store
+
+1. **Firma:** *Build → Generate Signed App Bundle / APK → Android App Bundle* (Play pide `.aab`). Android Studio crea una **llave de subida** (`.jks`):
+   - Guárdala fuera del proyecto, con copia de respaldo y la contraseña anotada en un lugar seguro.
+   - `.gitignore` ya ignora `*.jks`, `*.keystore` y `keystore.properties`: **nunca** debe llegar a GitHub. Con esa llave cualquiera podría publicar una versión falsa de la app.
+   - Activa **Play App Signing** (viene por defecto): Google guarda la llave final, y si pierdes la de subida se puede reemplazar.
+2. **Política de privacidad:** Play pide un enlace público. Puede ser corta: la app usa la cámara solo para escanear; las fotos y PDFs se guardan en el celular; no hay internet, cuentas, anuncios ni rastreo; nada se envía al desarrollador.
+3. **Formulario "Seguridad de los datos"** (*Data safety*): la app **no recopila** ni **comparte** datos. Lo que el usuario comparte por su cuenta con el botón Compartir no cuenta como "compartir" del desarrollador.
+4. **Público objetivo:** si la app es para menores de 13 años, aplica la política de Familias de Google Play (la app ya la cumple: sin anuncios, sin cuentas y sin recolección de datos).
+5. **Versión:** subir `versionCode` en cada publicación.
+
+---
+
+## 10. Limitaciones conocidas
 
 ### targetSdk 36
 
@@ -735,24 +793,24 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - **Detección automática:** necesita que la hoja se distinga del fondo, en brillo o en color, y ocupe al menos el 15% de la foto. Si la hoja se sale de la foto por varios lados, aparece el rectángulo por defecto y se ajusta a mano.
 - **La sesión vive en memoria:** si Android cierra la app en segundo plano a mitad de un escaneo, las páginas no terminadas se pierden (Recorte muestra "La foto ya no está disponible").
 - **Emulador:** su cámara virtual da solo 1280x960 y OpenCV corre traducido de ARM a x86 (lento). Sirve para probar el flujo, no la calidad.
-- **Tamaño del APK (~44 MB):** OpenCV ocupa ~17 MB comprimido (dos arquitecturas). PdfBox trae BouncyCastle (para PDFs cifrados, que no usamos), que suma varios MB.
+- **Tamaño del APK (~44 MB):** OpenCV ocupa ~17 MB comprimido (dos arquitecturas).
 - **Tipografía del celular:** el resto de los textos (botones, mensajes, nombres de los PDF) usa la tipografía del sistema. Si el usuario la cambia en su celular, esos textos cambian también. Es lo normal en Android y ayuda a quien eligió una letra más legible. Solo el nombre de la app es fijo, porque es parte del logo.
 - **Avisos de lint que quedan, y por qué no importan:**
 
   | Aviso | Por qué |
   |---|---|
   | Versiones nuevas de librerías | Informativo. |
-  | `TrustAllX509TrustManager` | Viene de BouncyCastle, y la app no tiene internet. |
   | `ChromeOsAbiSupport` | No apuntamos a Chromebooks. |
   | Colores sin usar en `colors.xml` | Vienen de la plantilla. |
 
 ---
 
-## 10. Pendientes e ideas
+## 11. Pendientes e ideas
 
 - [x] **Ícono de la app** con el logo de Illustrator, pantalla de bienvenida animada y espera al crear el PDF (ver 5.8).
 - [x] **Probar en Motorola** (Moto g22, Android 12): foto vertical, 12 MP, B/N y zoom.
-- [ ] **APK firmado para repartir:** el APK *debug* sirve para pruebas. Para distribuir: *Build → Generate Signed App Bundle / APK → APK*, crear un keystore y **guardarlo bien** (sin él no se pueden publicar actualizaciones que se instalen encima).
+- [x] **Revisión de seguridad y privacidad** (ver sección 9).
+- [ ] **Publicar en Play Store:** firmar un `.aab`, política de privacidad y formulario de seguridad de los datos (ver sección 9).
 - [x] **B/N mejorado:** normalización del fondo + corte local entre tinta y papel + umbral para zonas oscuras.
 - [x] **Papel reciclado, sombras y poca luz** (OPPO A60): umbral según el ruido, núcleo oscuro y detección de bordes por regiones.
 - [x] **Filtros Color y Gris de vuelta**, en resolución completa e interpolación cúbica.

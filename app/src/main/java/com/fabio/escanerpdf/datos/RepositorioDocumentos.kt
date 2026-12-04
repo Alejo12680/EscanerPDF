@@ -93,8 +93,10 @@ class RepositorioDocumentos(private val contexto: Context) {
         private const val LARGO_MAXIMO_NOMBRE = 80
 
         fun limpiarNombre(nombre: String): String =
-            nombre.trim()
+            nombre.replace(Regex("""[\p{Cc}\p{Cf}]"""), "")
                 .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                .trim()
+                .trimStart('.', ' ')
                 .take(LARGO_MAXIMO_NOMBRE)
                 .ifBlank { "Documento" }
 

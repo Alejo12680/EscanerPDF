@@ -61,6 +61,13 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     var estadoPdf by mutableStateOf(EstadoCreacionPdf.ESPERANDO)
         private set
 
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            Carpetas.vaciar(Carpetas.sesion(contexto))
+            Carpetas.vaciar(Carpetas.capturas(contexto))
+        }
+    }
+
     fun nuevoDocumento() {
         descartarDocumento()
         nombreDocumento = nombrePorDefecto()

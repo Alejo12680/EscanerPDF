@@ -11,6 +11,12 @@ enum class Filtro(val etiqueta: String) {
     BLANCO_NEGRO("B/N"),
 }
 
+enum class EstadoCreacionPdf {
+    ESPERANDO,
+    CREANDO,
+    LISTO,
+}
+
 data class PaginaEscaneada(
     val archivo: File,
     val ancho: Int,

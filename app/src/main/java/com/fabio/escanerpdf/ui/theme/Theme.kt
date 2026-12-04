@@ -1,39 +1,36 @@
 package com.fabio.escanerpdf.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Verde,
+private val Colores = lightColorScheme(
+    primary = AzulBotonOscuro,
     onPrimary = Color.White,
-    primaryContainer = Verde,
+    primaryContainer = AzulBotonOscuro,
     onPrimaryContainer = Color.White,
-    secondaryContainer = Verde,
-    onSecondaryContainer = Color.White,
-    outline = Verde,
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Verde,
-    onPrimary = Color.White,
-    primaryContainer = Verde,
-    onPrimaryContainer = Color.White,
-    secondaryContainer = Verde,
-    onSecondaryContainer = Color.White,
-    outline = Verde,
+    secondaryContainer = AzulSuaveOscuro,
+    onSecondaryContainer = AzulBotonOscuro,
+    background = Color.White,
+    onBackground = TextoPrincipal,
+    surface = Color.White,
+    onSurface = TextoPrincipal,
+    surfaceVariant = Color(0xFFEEF2F7),
+    onSurfaceVariant = TextoSecundario,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFF3F6FA),
+    surfaceContainerHigh = Color(0xFFEEF2F7),
+    surfaceContainerHighest = Color(0xFFE8EDF3),
+    outline = Color(0xFF94A3B8),
+    outlineVariant = Color(0xFFE2E8F0),
 )
 
 @Composable
-fun EscanerPDFTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
-) {
+fun EscanerPDFTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+        colorScheme = Colores,
         typography = Typography,
         content = content
     )

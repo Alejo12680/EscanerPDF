@@ -7,17 +7,19 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -35,6 +37,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,32 +47,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.shadow.Shadow as SombraDifusa
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.DocumentoPdf
-import com.fabio.escanerpdf.ui.theme.AzulClaro
-import com.fabio.escanerpdf.ui.theme.AzulNocheClaro
-import com.fabio.escanerpdf.ui.theme.AzulNocheOscuro
-import com.fabio.escanerpdf.ui.theme.AzulOscuro
-import com.fabio.escanerpdf.ui.theme.VerdeClaro
-import com.fabio.escanerpdf.ui.theme.VerdeOscuro
+import com.fabio.escanerpdf.ui.componentes.BotonCristal
+import com.fabio.escanerpdf.ui.componentes.DeslizarParaEscanear
+import com.fabio.escanerpdf.ui.theme.AzulBotonOscuro
+import com.fabio.escanerpdf.ui.theme.AzulTarjetaMedio
+import com.fabio.escanerpdf.ui.theme.TextoSecundario
 import com.fabio.escanerpdf.viewmodel.InicioViewModel
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+
+private val DESVANECIDO_TARJETA = 32.dp
+private val SombraLejana = SombraDifusa(radius = 20.dp, offset = DpOffset(0.dp, 10.dp), alpha = 0.26f)
+private val SombraCercana = SombraDifusa(radius = 4.dp, offset = DpOffset(0.dp, 2.dp), alpha = 0.14f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,34 +132,37 @@ fun PantallaInicio(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("EscanerPDF") },
+                title = { Text("EscanerPDF", fontWeight = FontWeight.Bold) },
                 actions = {
-                    TextButton(onClick = alCerrarApp) {
-                        Icon(painterResource(R.drawable.ic_cerrar), contentDescription = null)
+                    BotonCristal(onClick = alCerrarApp, modifier = Modifier.padding(end = 12.dp)) {
+                        Icon(painterResource(R.drawable.ic_cerrar), contentDescription = null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Cerrar")
                     }
                 },
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = alEscanear,
-                icon = { Icon(painterResource(R.drawable.ic_camara), contentDescription = null) },
-                text = { Text("Escanear") },
+        bottomBar = {
+            DeslizarParaEscanear(
+                alCompletar = alEscanear,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
             )
         },
         snackbarHost = { SnackbarHost(estadoSnackbar) },
     ) { relleno ->
-        if (inicioViewModel.documentos.isEmpty()) {
-            SinDocumentos(Modifier.padding(relleno))
-        } else {
-            LazyColumn(
+        val documentos = inicioViewModel.documentos
+        when {
+            documentos == null -> Unit
+            documentos.isEmpty() -> SinDocumentos(Modifier.padding(relleno))
+            else -> LazyColumn(
                 modifier = Modifier.padding(relleno),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                items(inicioViewModel.documentos, key = { it.archivo.path }) { documento ->
+                items(documentos, key = { it.archivo.path }) { documento ->
                     TarjetaDocumento(
                         documento = documento,
                         resaltado = documento.archivo == pdfResaltado,
@@ -193,24 +206,37 @@ fun PantallaInicio(
 @Composable
 private fun SinDocumentos(modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.fillMaxSize().padding(32.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_pdf),
+        Image(
+            painterResource(R.drawable.ilustracion_escanear),
             contentDescription = null,
-            modifier = Modifier.size(72.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
         )
-        Spacer(Modifier.height(16.dp))
-        Text("Aún no tienes documentos", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(24.dp))
         Text(
-            "Toca «Escanear» para fotografiar tus hojas y convertirlas en PDF.",
-            style = MaterialTheme.typography.bodyMedium,
+            "Escanea tus hojas en segundos",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Toma una foto, ajusta los bordes y guárdala como PDF. " +
+                "Tus documentos se quedan en tu celular, sin internet.",
+            style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Desliza el botón de abajo para empezar",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -228,22 +254,33 @@ private fun TarjetaDocumento(
     val fecha = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         .format(Date(documento.fechaModificacion))
     val tamano = Formatter.formatShortFileSize(contexto, documento.tamanoBytes)
-    val forma = RoundedCornerShape(16.dp)
+    val forma = RoundedCornerShape(20.dp)
     val sombraTexto = Shadow(Color.Black.copy(alpha = 0.3f), Offset(0f, 2f), 4f)
-    val degradado = if (isSystemInDarkTheme()) {
-        listOf(AzulNocheClaro, AzulNocheOscuro)
-    } else {
-        listOf(AzulClaro, AzulOscuro)
-    }
+    val linea = MaterialTheme.colorScheme.outlineVariant
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(elevation = 10.dp, shape = forma)
-            .background(Brush.verticalGradient(degradado), forma)
-            .padding(16.dp),
+            .dropShadow(forma, SombraLejana)
+            .dropShadow(forma, SombraCercana)
+            .clip(forma)
+            .background(Color.White),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithCache {
+                    val inicioDesvanecido = (1f - DESVANECIDO_TARJETA.toPx() / size.height).coerceIn(0f, 1f)
+                    val degradado = Brush.verticalGradient(
+                        0f to AzulBotonOscuro,
+                        inicioDesvanecido to AzulTarjetaMedio,
+                        1f to Color.White,
+                    )
+                    onDrawBehind { drawRect(degradado) }
+                }
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = DESVANECIDO_TARJETA),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(
                 painterResource(R.drawable.ic_pdf),
                 contentDescription = null,
@@ -266,12 +303,15 @@ private fun TarjetaDocumento(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider(color = linea)
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             BotonAccion(R.drawable.ic_abrir, "Abrir", "Abrir", alAbrir, Modifier.weight(1f))
+            VerticalDivider(color = linea)
             BotonAccion(R.drawable.ic_compartir, "Compartir", "Compartir", alCompartir, Modifier.weight(1f))
+            VerticalDivider(color = linea)
             BotonAccion(R.drawable.ic_descargar, "Descargas", "Guardar en Descargas", alGuardar, Modifier.weight(1f))
-            BotonAccion(R.drawable.ic_borrar, "Borrar", "Borrar", alBorrar, Modifier.weight(1f))
+            VerticalDivider(color = linea)
+            BotonAccion(R.drawable.ic_borrar_contorno, "Borrar", "Borrar", alBorrar, Modifier.weight(1f))
         }
     }
 }
@@ -284,22 +324,19 @@ private fun BotonAccion(
     alTocar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val forma = MaterialTheme.shapes.medium
     Column(
         modifier = modifier
-            .shadow(elevation = 3.dp, shape = forma)
-            .clip(forma)
-            .background(Brush.verticalGradient(listOf(VerdeClaro, VerdeOscuro)))
             .clickable(onClick = alTocar)
             .semantics { contentDescription = descripcion }
-            .padding(vertical = 8.dp),
+            .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(painterResource(icono), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+        Icon(painterResource(icono), contentDescription = null, modifier = Modifier.size(22.dp), tint = TextoSecundario)
+        Spacer(Modifier.height(4.dp))
         Text(
             texto,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimary,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextoSecundario,
             maxLines = 1,
         )
     }

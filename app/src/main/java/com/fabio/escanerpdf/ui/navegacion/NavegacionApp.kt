@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.fabio.escanerpdf.ui.bienvenida.PantallaBienvenida
 import com.fabio.escanerpdf.ui.camara.PantallaCamara
 import com.fabio.escanerpdf.ui.inicio.PantallaInicio
 import com.fabio.escanerpdf.ui.recorte.PantallaRecorte
@@ -17,6 +18,7 @@ import com.fabio.escanerpdf.ui.revision.PantallaRevision
 import com.fabio.escanerpdf.viewmodel.EscanerViewModel
 
 private object Rutas {
+    const val BIENVENIDA = "bienvenida"
     const val INICIO = "inicio"
     const val CAMARA = "camara"
     const val RECORTE = "recorte"
@@ -46,7 +48,16 @@ fun NavegacionApp() {
         }
     }
 
-    NavHost(navController = navController, startDestination = Rutas.INICIO) {
+    NavHost(navController = navController, startDestination = Rutas.BIENVENIDA) {
+        composable(Rutas.BIENVENIDA) {
+            PantallaBienvenida(
+                alTerminar = {
+                    navController.navigate(Rutas.INICIO) {
+                        popUpTo(Rutas.BIENVENIDA) { inclusive = true }
+                    }
+                },
+            )
+        }
         composable(Rutas.INICIO) {
             PantallaInicio(
                 pdfResaltado = escaner.pdfRecienCreado,

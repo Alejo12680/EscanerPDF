@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,18 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.Filtro
+import com.fabio.escanerpdf.ui.componentes.BotonDegradado
+import com.fabio.escanerpdf.ui.componentes.BotonSuave
 import com.fabio.escanerpdf.viewmodel.EscanerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -57,8 +58,13 @@ fun PantallaRecorte(
                     }
                 },
                 actions = {
-                    TextButton(onClick = alRepetir, enabled = !ocupado) {
-                        Icon(painterResource(R.drawable.ic_repetir), contentDescription = null)
+                    BotonSuave(
+                        onClick = alRepetir,
+                        enabled = !ocupado,
+                        modifier = Modifier.padding(end = 12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_repetir), contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Repetir")
                     }
@@ -108,7 +114,7 @@ fun PantallaRecorte(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val puedeAceptar = !ocupado && imagen != null
-                OutlinedButton(
+                BotonSuave(
                     onClick = { escaner.aceptarPagina(alTerminar = alOtraPagina) },
                     enabled = puedeAceptar,
                     modifier = Modifier.weight(1f),
@@ -117,7 +123,7 @@ fun PantallaRecorte(
                     Spacer(Modifier.width(4.dp))
                     Text("Otra página")
                 }
-                Button(
+                BotonDegradado(
                     onClick = { escaner.aceptarPagina(alTerminar = alTerminar) },
                     enabled = puedeAceptar,
                     modifier = Modifier.weight(1f),
@@ -140,6 +146,6 @@ private fun FotoNoDisponible(alRepetir: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        Button(onClick = alRepetir) { Text("Tomar otra foto") }
+        BotonDegradado(onClick = alRepetir) { Text("Tomar otra foto") }
     }
 }

@@ -18,7 +18,7 @@ class InicioViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     private val repositorio = RepositorioDocumentos(aplicacion)
 
-    var documentos by mutableStateOf<List<DocumentoPdf>>(emptyList())
+    var documentos by mutableStateOf<List<DocumentoPdf>?>(null)
         private set
 
     var mensaje by mutableStateOf<String?>(null)

@@ -1,6 +1,9 @@
 package com.fabio.escanerpdf.ui.revision
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +24,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -48,7 +48,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fabio.escanerpdf.R
+import com.fabio.escanerpdf.datos.EstadoCreacionPdf
 import com.fabio.escanerpdf.datos.PaginaEscaneada
+import com.fabio.escanerpdf.ui.componentes.BotonDegradado
+import com.fabio.escanerpdf.ui.componentes.BotonSuave
 import com.fabio.escanerpdf.viewmodel.EscanerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,46 +74,46 @@ fun PantallaRevision(
     }
     BackHandler { intentarSalir() }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Revisar documento") },
-                navigationIcon = {
-                    IconButton(onClick = { intentarSalir() }, enabled = !ocupado) {
-                        Icon(painterResource(R.drawable.ic_atras), contentDescription = "Volver al inicio")
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    OutlinedButton(onClick = alAgregarPagina, enabled = !ocupado, modifier = Modifier.weight(1f)) {
-                        Icon(painterResource(R.drawable.ic_agregar), contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Agregar")
-                    }
-                    Button(
-                        onClick = { escaner.crearPdf(alTerminar = alPdfCreado) },
-                        enabled = !ocupado && paginas.isNotEmpty(),
-                        modifier = Modifier.weight(1f),
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("Revisar documento") },
+                    navigationIcon = {
+                        IconButton(onClick = { intentarSalir() }, enabled = !ocupado) {
+                            Icon(painterResource(R.drawable.ic_atras), contentDescription = "Volver al inicio")
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                Surface(tonalElevation = 3.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(painterResource(R.drawable.ic_pdf), contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Crear PDF")
+                        BotonSuave(onClick = alAgregarPagina, enabled = !ocupado, modifier = Modifier.weight(1f)) {
+                            Icon(painterResource(R.drawable.ic_agregar), contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Agregar")
+                        }
+                        BotonDegradado(
+                            onClick = { escaner.crearPdf(alTerminar = alPdfCreado) },
+                            enabled = !ocupado && paginas.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_pdf), contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Crear PDF")
+                        }
                     }
                 }
-            }
-        },
-    ) { relleno ->
-        Box(Modifier.padding(relleno).fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
+            },
+        ) { relleno ->
+            Column(Modifier.padding(relleno).fillMaxSize()) {
                 OutlinedTextField(
                     value = escaner.nombreDocumento,
                     onValueChange = { escaner.nombreDocumento = it },
@@ -152,20 +155,17 @@ fun PantallaRevision(
                     }
                 }
             }
+        }
 
-            if (ocupado) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("Creando PDF…")
-                }
-            }
+        AnimatedVisibility(
+            visible = escaner.estadoPdf != EstadoCreacionPdf.ESPERANDO,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            CapaCreandoPdf(
+                listo = escaner.estadoPdf == EstadoCreacionPdf.LISTO,
+                totalPaginas = paginas.size,
+            )
         }
     }
 

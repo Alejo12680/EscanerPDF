@@ -3,6 +3,7 @@ package com.fabio.escanerpdf.viewmodel
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fabio.escanerpdf.datos.Carpetas
+import com.fabio.escanerpdf.datos.EstadoCreacionPdf
 import com.fabio.escanerpdf.datos.Filtro
 import com.fabio.escanerpdf.datos.PaginaEscaneada
 import com.fabio.escanerpdf.datos.Punto
@@ -21,6 +23,7 @@ import com.fabio.escanerpdf.procesamiento.GeneradorPdf
 import com.fabio.escanerpdf.procesamiento.ProcesadorPagina
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -55,11 +58,14 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     var pdfRecienCreado by mutableStateOf<File?>(null)
         private set
+    var estadoPdf by mutableStateOf(EstadoCreacionPdf.ESPERANDO)
+        private set
 
     fun nuevoDocumento() {
         descartarDocumento()
         nombreDocumento = nombrePorDefecto()
         pdfRecienCreado = null
+        estadoPdf = EstadoCreacionPdf.ESPERANDO
     }
 
     fun descartarDocumento() {
@@ -133,16 +139,25 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     }
 
     fun crearPdf(alTerminar: () -> Unit) {
-        if (paginas.isEmpty()) return
+        if (paginas.isEmpty() || estadoPdf != EstadoCreacionPdf.ESPERANDO) return
         val paginasDelPdf = paginas.toList()
         val nombre = nombreDocumento
+        estadoPdf = EstadoCreacionPdf.CREANDO
         ejecutar("No se pudo crear el PDF") {
-            val archivo = withContext(Dispatchers.IO) {
-                repositorio.archivoParaNuevoPdf(nombre).also { GeneradorPdf.crear(contexto, paginasDelPdf, it) }
+            try {
+                val inicio = SystemClock.elapsedRealtime()
+                val archivo = withContext(Dispatchers.IO) {
+                    repositorio.archivoParaNuevoPdf(nombre).also { GeneradorPdf.crear(contexto, paginasDelPdf, it) }
+                }
+                delay(DURACION_MINIMA_CREANDO - (SystemClock.elapsedRealtime() - inicio))
+                estadoPdf = EstadoCreacionPdf.LISTO
+                delay(PAUSA_PDF_LISTO)
+                descartarDocumento()
+                pdfRecienCreado = archivo
+                alTerminar()
+            } finally {
+                if (estadoPdf == EstadoCreacionPdf.CREANDO) estadoPdf = EstadoCreacionPdf.ESPERANDO
             }
-            descartarDocumento()
-            pdfRecienCreado = archivo
-            alTerminar()
         }
     }
 
@@ -170,6 +185,8 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     private companion object {
         const val LADO_VISTA_PREVIA = 1600
         const val LADO_VISOR = 1500
+        const val DURACION_MINIMA_CREANDO = 1200L
+        const val PAUSA_PDF_LISTO = 700L
 
         fun nombrePorDefecto(): String =
             "Documento " + SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.getDefault()).format(Date())

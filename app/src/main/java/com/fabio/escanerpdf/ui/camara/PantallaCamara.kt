@@ -39,13 +39,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,6 +69,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.Carpetas
+import com.fabio.escanerpdf.ui.componentes.BotonDegradado
+import com.fabio.escanerpdf.ui.componentes.BotonSuave
 import java.io.File
 
 @Composable
@@ -193,7 +192,7 @@ private fun VistaCamara(
             )
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 if (cantidadPaginas > 0) {
-                    FilledTonalButton(
+                    BotonDegradado(
                         onClick = alIrARevision,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
@@ -240,14 +239,14 @@ private fun SinPermisoCamara(alPedirDeNuevo: () -> Unit, alVolver: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
-        Button(onClick = alPedirDeNuevo) { Text("Dar permiso") }
+        BotonDegradado(onClick = alPedirDeNuevo) { Text("Dar permiso") }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = {
+        BotonSuave(onClick = {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", contexto.packageName, null))
             contexto.startActivity(intent)
         }) { Text("Abrir ajustes") }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = alVolver) { Text("Volver") }
+        BotonSuave(onClick = alVolver) { Text("Volver") }
     }
 }
 

@@ -26,26 +26,28 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.fabio.escanerpdf.datos.Punto
+import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
 import com.fabio.escanerpdf.ui.theme.Naranja
+
+private val LADO_MINIMO_PUNTO_MEDIO = 56.dp
 
 @Composable
 fun EditorEsquinas(
     imagen: Bitmap,
     esquinas: List<Punto>,
-    alMoverEsquina: (indice: Int, punto: Punto) -> Unit,
+    alCambiarEsquinas: (List<Punto>) -> Unit,
     habilitado: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val imagenCompose = remember(imagen) { imagen.asImageBitmap() }
 
     val esquinasActuales by rememberUpdatedState(esquinas)
-    val moverEsquina by rememberUpdatedState(alMoverEsquina)
+    val cambiarEsquinas by rememberUpdatedState(alCambiarEsquinas)
     val habilitadoActual by rememberUpdatedState(habilitado)
 
-    var indiceArrastrado by remember { mutableIntStateOf(-1) }
+    var puntoArrastrado by remember { mutableIntStateOf(-1) }
     var posicionDedo by remember { mutableStateOf(Offset.Unspecified) }
 
     Box(modifier.aspectRatio(imagen.width.toFloat() / imagen.height)) {
@@ -71,60 +73,78 @@ fun EditorEsquinas(
                 )
                 .pointerInput(Unit) {
                     val radioToque = 48.dp.toPx()
+                    val ladoMinimo = LADO_MINIMO_PUNTO_MEDIO.toPx()
                     awaitEachGesture {
                         val toque = awaitFirstDown()
-                        val indice = if (habilitadoActual) {
-                            esquinaMasCercana(toque.position, esquinasActuales, size, radioToque)
-                        } else {
-                            -1
-                        }
-                        if (indice >= 0) {
-                            toque.consume()
-                            val desfase = enPixeles(esquinasActuales[indice], size) - toque.position
-                            indiceArrastrado = indice
-                            posicionDedo = toque.position + desfase
-                            try {
-                                drag(toque.id) { cambio ->
-                                    cambio.consume()
+                        if (!habilitadoActual) return@awaitEachGesture
+                        val ancho = size.width.toFloat()
+                        val alto = size.height.toFloat()
+                        val inicio = esquinasActuales
+                        val puntos = puntosEditables(inicio, ancho, alto, ladoMinimo)
+                        val indice = puntoMasCercano(toque.position, puntos, radioToque)
+                        if (indice < 0) return@awaitEachGesture
+
+                        toque.consume()
+                        val desfase = posicion(indice, inicio, ancho, alto) - toque.position
+                        puntoArrastrado = indice
+                        posicionDedo = toque.position + desfase
+                        try {
+                            drag(toque.id) { cambio ->
+                                cambio.consume()
+                                val nuevas = if (indice < 4) {
                                     val destino = cambio.position + desfase
-                                    val nuevo = Punto(
-                                        (destino.x / size.width).coerceIn(0f, 1f),
-                                        (destino.y / size.height).coerceIn(0f, 1f),
-                                    )
-                                    moverEsquina(indice, nuevo)
-                                    posicionDedo = enPixeles(nuevo, size)
+                                    val punto = Punto((destino.x / ancho).coerceIn(0f, 1f), (destino.y / alto).coerceIn(0f, 1f))
+                                    inicio.toMutableList().also { it[indice] = punto }
+                                } else {
+                                    val avance = cambio.position - toque.position
+                                    GeometriaRecorte.moverLado(inicio, indice - 4, avance.x, avance.y, ancho, alto)
                                 }
-                            } finally {
-                                indiceArrastrado = -1
-                                posicionDedo = Offset.Unspecified
+                                cambiarEsquinas(nuevas)
+                                posicionDedo = posicion(indice, nuevas, ancho, alto)
                             }
+                        } finally {
+                            puntoArrastrado = -1
+                            posicionDedo = Offset.Unspecified
                         }
                     }
                 },
         ) {
-            val puntos = esquinas.map { Offset(it.x * size.width, it.y * size.height) }
+            val vertices = esquinas.map { Offset(it.x * size.width, it.y * size.height) }
             val contorno = Path().apply {
-                moveTo(puntos[0].x, puntos[0].y)
-                for (punto in puntos.drop(1)) lineTo(punto.x, punto.y)
+                moveTo(vertices[0].x, vertices[0].y)
+                for (vertice in vertices.drop(1)) lineTo(vertice.x, vertice.y)
                 close()
             }
             drawPath(contorno, color = Naranja.copy(alpha = 0.18f))
             drawPath(contorno, color = Naranja, style = Stroke(width = 2.dp.toPx()))
 
-            puntos.forEachIndexed { indice, punto ->
-                val radio = if (indice == indiceArrastrado) 11.dp.toPx() else 8.dp.toPx()
-                drawCircle(Color.White, radius = radio, center = punto)
-                drawCircle(Naranja, radius = radio, center = punto, style = Stroke(width = 2.5.dp.toPx()))
-            }
+            puntosEditables(esquinas, size.width, size.height, LADO_MINIMO_PUNTO_MEDIO.toPx())
+                .forEachIndexed { indice, punto ->
+                    if (punto == null) return@forEachIndexed
+                    val radio = if (indice == puntoArrastrado) 11.dp.toPx() else 8.dp.toPx()
+                    drawCircle(Color.White, radius = radio, center = punto)
+                    drawCircle(Naranja, radius = radio, center = punto, style = Stroke(width = 2.5.dp.toPx()))
+                }
         }
     }
 }
 
-private fun enPixeles(punto: Punto, tamano: IntSize): Offset =
-    Offset(punto.x * tamano.width, punto.y * tamano.height)
+private fun posicion(indice: Int, esquinas: List<Punto>, ancho: Float, alto: Float): Offset {
+    val punto = if (indice < 4) esquinas[indice] else GeometriaRecorte.puntoMedio(esquinas, indice - 4)
+    return Offset(punto.x * ancho, punto.y * alto)
+}
 
-private fun esquinaMasCercana(toque: Offset, esquinas: List<Punto>, tamano: IntSize, radio: Float): Int {
-    val distancias = esquinas.map { (enPixeles(it, tamano) - toque).getDistance() }
-    val masCercana = distancias.indices.minBy { distancias[it] }
-    return if (distancias[masCercana] <= radio) masCercana else -1
+private fun puntosEditables(esquinas: List<Punto>, ancho: Float, alto: Float, ladoMinimo: Float): List<Offset?> =
+    List(8) { indice ->
+        val punto = posicion(indice, esquinas, ancho, alto)
+        if (indice < 4) return@List punto
+        val lado = indice - 4
+        val largo = (posicion((lado + 1) % 4, esquinas, ancho, alto) - posicion(lado, esquinas, ancho, alto)).getDistance()
+        punto.takeIf { largo >= ladoMinimo }
+    }
+
+private fun puntoMasCercano(toque: Offset, puntos: List<Offset?>, radio: Float): Int {
+    val distancias = puntos.map { punto -> punto?.let { (it - toque).getDistance() } ?: Float.POSITIVE_INFINITY }
+    val masCercano = distancias.indices.minBy { distancias[it] }
+    return if (distancias[masCercano] <= radio) masCercano else -1
 }

@@ -1,6 +1,8 @@
 package com.fabio.escanerpdf.ui.recorte
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -26,13 +29,17 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.Filtro
 import com.fabio.escanerpdf.ui.componentes.BotonDegradado
 import com.fabio.escanerpdf.ui.componentes.BotonSuave
+import com.fabio.escanerpdf.ui.theme.TextoSecundario
 import com.fabio.escanerpdf.viewmodel.EscanerViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,12 +96,41 @@ fun PantallaRecorte(
                     imagen != null -> EditorEsquinas(
                         imagen = imagen,
                         esquinas = escaner.esquinas,
-                        alMoverEsquina = escaner::moverEsquina,
+                        alCambiarEsquinas = escaner::cambiarEsquinas,
                         habilitado = !ocupado,
                     )
                     !ocupado -> FotoNoDisponible(alRepetir)
                 }
                 if (ocupado) CircularProgressIndicator()
+            }
+
+            val puedeEditar = !ocupado && imagen != null
+            val sinRecortar = escaner.sinRecortar
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HerramientaRecorte(
+                    icono = R.drawable.ic_rotar_izquierda,
+                    texto = "Rotar a la izquierda",
+                    habilitado = puedeEditar,
+                    alTocar = { escaner.girar(horario = false) },
+                    modifier = Modifier.weight(1f),
+                )
+                HerramientaRecorte(
+                    icono = R.drawable.ic_rotar_derecha,
+                    texto = "Rotar a la derecha",
+                    habilitado = puedeEditar,
+                    alTocar = { escaner.girar(horario = true) },
+                    modifier = Modifier.weight(1f),
+                )
+                HerramientaRecorte(
+                    icono = if (sinRecortar) R.drawable.ic_recortar else R.drawable.ic_sin_recortar,
+                    texto = if (sinRecortar) "Recortar" else "Sin recortar",
+                    habilitado = puedeEditar,
+                    alTocar = escaner::alternarSinRecortar,
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             Row(
@@ -151,6 +187,34 @@ fun PantallaRecorte(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HerramientaRecorte(
+    @DrawableRes icono: Int,
+    texto: String,
+    habilitado: Boolean,
+    alTocar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .alpha(if (habilitado) 1f else 0.4f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = habilitado, role = Role.Button, onClick = alTocar)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(icono), contentDescription = null, modifier = Modifier.size(24.dp), tint = TextoSecundario)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            texto,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextoSecundario,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+        )
     }
 }
 

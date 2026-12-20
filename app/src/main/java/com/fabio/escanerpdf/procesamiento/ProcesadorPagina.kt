@@ -24,14 +24,14 @@ object ProcesadorPagina {
     private const val LADO_MINIATURA = 400
 
     @Throws(IOException::class)
-    fun procesar(foto: File, esquinas: List<Punto>, filtro: Filtro, destino: File): PaginaEscaneada {
+    fun procesar(foto: File, esquinas: List<Punto>, giro: Int, filtro: Filtro, destino: File): PaginaEscaneada {
         OpenCv.asegurarCargado()
         require(esquinas.size == 4) { "Se necesitan 4 esquinas" }
 
         val lectura = if (filtro == Filtro.COLOR) Imgcodecs.IMREAD_COLOR else Imgcodecs.IMREAD_GRAYSCALE
         var original = Imgcodecs.imread(foto.path, lectura or Imgcodecs.IMREAD_IGNORE_ORIENTATION)
         if (original.empty()) throw IOException("No se pudo leer la foto")
-        original = girar(original, CargadorImagen.rotacionExif(foto))
+        original = girar(original, (CargadorImagen.rotacionExif(foto) + giro) % 360)
 
         val enderezada = Mat()
         var conFiltro: Mat? = null

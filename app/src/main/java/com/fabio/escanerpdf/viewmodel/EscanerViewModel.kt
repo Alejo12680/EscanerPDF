@@ -23,6 +23,7 @@ import com.fabio.escanerpdf.procesamiento.CargadorImagen
 import com.fabio.escanerpdf.procesamiento.DetectorBordes
 import com.fabio.escanerpdf.procesamiento.Filtros
 import com.fabio.escanerpdf.procesamiento.GeneradorPdf
+import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
 import com.fabio.escanerpdf.procesamiento.ProcesadorPagina
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,11 +48,14 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     private var fotoActual: File? = null
     private var vistaPreviaOriginal: Bitmap? = null
     private val fotosImportadas = ArrayDeque<File>()
+    private var giro = 0
+    private var esquinasRecortadas: List<Punto>? = null
 
     var vistaPrevia by mutableStateOf<Bitmap?>(null)
         private set
     var esquinas by mutableStateOf(DetectorBordes.esquinasPorDefecto())
         private set
+    val sinRecortar: Boolean get() = esquinas == GeometriaRecorte.SIN_RECORTE
     var importacion by mutableStateOf<AvanceImportacion?>(null)
         private set
 
@@ -152,6 +156,8 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         if (fotoActual != foto) return
         vistaPreviaOriginal = original
         esquinas = detectadas
+        giro = 0
+        esquinasRecortadas = null
         mostrarConFiltro(original, filtro)
     }
 
@@ -161,8 +167,40 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         importacion = null
     }
 
-    fun moverEsquina(indice: Int, punto: Punto) {
-        esquinas = esquinas.toMutableList().also { it[indice] = punto }
+    fun cambiarEsquinas(nuevas: List<Punto>) {
+        esquinas = nuevas
+    }
+
+    fun alternarSinRecortar() {
+        if (sinRecortar) {
+            esquinas = esquinasRecortadas ?: DetectorBordes.esquinasPorDefecto()
+            esquinasRecortadas = null
+        } else {
+            esquinasRecortadas = esquinas
+            esquinas = GeometriaRecorte.SIN_RECORTE
+        }
+    }
+
+    fun girar(horario: Boolean) {
+        val original = vistaPreviaOriginal ?: return
+        val conFiltro = vistaPrevia
+        val grados = if (horario) 90 else 270
+        ejecutar("No se pudo girar la foto") {
+            val (girada, giradaConFiltro) = withContext(Dispatchers.Default) {
+                val nueva = CargadorImagen.girar(original, grados)
+                nueva to when {
+                    conFiltro == null -> null
+                    conFiltro === original -> nueva
+                    else -> CargadorImagen.girar(conFiltro, grados)
+                }
+            }
+            if (vistaPreviaOriginal !== original) return@ejecutar
+            giro = (giro + grados) % 360
+            vistaPreviaOriginal = girada
+            esquinas = GeometriaRecorte.girar(esquinas, horario)
+            esquinasRecortadas = esquinasRecortadas?.let { GeometriaRecorte.girar(it, horario) }
+            if (giradaConFiltro != null) vistaPrevia = giradaConFiltro else mostrarConFiltro(girada, filtro)
+        }
     }
 
     fun elegirFiltro(nuevo: Filtro) {
@@ -190,11 +228,12 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     fun aceptarPagina(alTerminar: () -> Unit) {
         val foto = fotoActual ?: return
         val esquinasElegidas = esquinas
+        val giroElegido = giro
         val filtroElegido = filtro
         ejecutar("No se pudo procesar la página") {
             val destino = File(Carpetas.sesion(contexto), "pagina_${System.currentTimeMillis()}.jpg")
             val pagina = withContext(Dispatchers.Default) {
-                ProcesadorPagina.procesar(foto, esquinasElegidas, filtroElegido, destino)
+                ProcesadorPagina.procesar(foto, esquinasElegidas, giroElegido, filtroElegido, destino)
             }
             paginas.add(pagina)
             foto.delete()

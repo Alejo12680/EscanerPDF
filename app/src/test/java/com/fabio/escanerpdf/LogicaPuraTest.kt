@@ -4,6 +4,7 @@ import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.datos.Punto
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
 import com.fabio.escanerpdf.procesamiento.DetectorBordes
+import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
 import com.fabio.escanerpdf.procesamiento.Mejorado
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,6 +68,65 @@ class LogicaPuraTest {
         assertEquals(1, ImportadorFotos.muestreoPara(4608, 3456, 16_000_000))
         assertEquals(2, ImportadorFotos.muestreoPara(8160, 6120, 16_000_000))
         assertEquals(4, ImportadorFotos.muestreoPara(12000, 9000, 16_000_000))
+    }
+
+    @Test
+    fun moverLado_soloAvanzaDeFrenteAlLado() {
+        val esquinas = listOf(Punto(0.1f, 0.1f), Punto(0.9f, 0.1f), Punto(0.9f, 0.9f), Punto(0.1f, 0.9f))
+
+        val movidas = GeometriaRecorte.moverLado(esquinas, 0, dx = 300f, dy = 200f, ancho = 1000f, alto = 2000f)
+
+        assertCerca(listOf(Punto(0.1f, 0.2f), Punto(0.9f, 0.2f), esquinas[2], esquinas[3]), movidas)
+    }
+
+    @Test
+    fun moverLado_seDetieneEnElBordeSinTorcerse() {
+        val esquinas = listOf(Punto(0.2f, 0.3f), Punto(0.8f, 0.1f), Punto(0.9f, 0.9f), Punto(0.1f, 0.9f))
+
+        val movidas = GeometriaRecorte.moverLado(esquinas, 0, dx = 0f, dy = -5000f, ancho = 1000f, alto = 1000f)
+
+        assertEquals(0f, movidas[1].y, 1e-5f)
+        assertEquals(movidas[0].x - esquinas[0].x, movidas[1].x - esquinas[1].x, 1e-5f)
+        assertEquals(movidas[0].y - esquinas[0].y, movidas[1].y - esquinas[1].y, 1e-5f)
+        assertEquals(esquinas.subList(2, 4), movidas.subList(2, 4))
+    }
+
+    @Test
+    fun puntoMedio_estaEnLaMitadDelLado() {
+        val esquinas = listOf(Punto(0.1f, 0.2f), Punto(0.9f, 0.4f), Punto(0.8f, 0.9f), Punto(0.2f, 0.8f))
+
+        assertCerca(listOf(Punto(0.85f, 0.65f)), listOf(GeometriaRecorte.puntoMedio(esquinas, 1)))
+        assertCerca(listOf(Punto(0.15f, 0.5f)), listOf(GeometriaRecorte.puntoMedio(esquinas, 3)))
+    }
+
+    @Test
+    fun girar_mantieneElOrdenDeLasEsquinas() {
+        val esquinas = listOf(Punto(0.1f, 0.2f), Punto(0.8f, 0.1f), Punto(0.9f, 0.9f), Punto(0.2f, 0.7f))
+
+        for (horario in listOf(true, false)) {
+            val giradas = GeometriaRecorte.girar(esquinas, horario)
+            assertEquals(DetectorBordes.ordenarEsquinas(giradas), giradas)
+        }
+        assertCerca(listOf(Punto(0.3f, 0.2f)), GeometriaRecorte.girar(esquinas, horario = true).take(1))
+        assertCerca(listOf(Punto(0.1f, 0.2f)), GeometriaRecorte.girar(esquinas, horario = false).take(1))
+    }
+
+    @Test
+    fun girar_idaYVueltaDejaLoMismo() {
+        val esquinas = listOf(Punto(0.1f, 0.2f), Punto(0.8f, 0.1f), Punto(0.9f, 0.9f), Punto(0.2f, 0.7f))
+
+        val derecha = GeometriaRecorte.girar(esquinas, horario = true)
+        assertCerca(esquinas, GeometriaRecorte.girar(derecha, horario = false))
+        assertCerca(esquinas, (1..4).fold(esquinas) { actuales, _ -> GeometriaRecorte.girar(actuales, horario = true) })
+        assertEquals(GeometriaRecorte.SIN_RECORTE, GeometriaRecorte.girar(GeometriaRecorte.SIN_RECORTE, horario = true))
+    }
+
+    private fun assertCerca(esperadas: List<Punto>, reales: List<Punto>) {
+        assertEquals(esperadas.size, reales.size)
+        esperadas.zip(reales).forEach { (esperada, real) ->
+            assertEquals(esperada.x, real.x, 1e-5f)
+            assertEquals(esperada.y, real.y, 1e-5f)
+        }
     }
 
     @Test

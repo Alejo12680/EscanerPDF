@@ -25,11 +25,14 @@ object CargadorImagen {
         val bitmap = BitmapFactory.decodeFile(archivo.path, opciones)
             ?: throw IOException("No se pudo leer la imagen ${archivo.name}")
 
-        val rotacion = rotacionExif(archivo)
-        if (rotacion == 0) return bitmap
-        val matriz = Matrix().apply { postRotate(rotacion.toFloat()) }
-        val girado = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matriz, true)
+        val girado = girar(bitmap, rotacionExif(archivo))
         if (girado !== bitmap) bitmap.recycle()
         return girado
+    }
+
+    fun girar(bitmap: Bitmap, grados: Int): Bitmap {
+        if (grados % 360 == 0) return bitmap
+        val matriz = Matrix().apply { postRotate(grados.toFloat()) }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matriz, true)
     }
 }

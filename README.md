@@ -42,7 +42,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 
 1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Abajo, la barra **"Desliza para escanear"** abre la cámara. Cada uno tiene **Abrir**, **Compartir**, **Descargas** (copiar a la carpeta pública) y **Borrar**. Arriba, **Cerrar** cierra la app por completo.
 2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
-3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las arrastra si hace falta (con lupa). Debajo de la foto se elige el filtro: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) o **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. Con fotos importadas, el título dice "Foto 2 de 3", el botón **Siguiente** pasa a la próxima y **Omitir** la salta; en la última vuelven "Otra página" y "Listo".
+3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las ajusta si hace falta (con lupa). Hay **8 puntos**: las 4 esquinas y uno en la mitad de cada lado, que mueve ese lado completo. Debajo de la foto están **Rotar a la izquierda**, **Rotar a la derecha** y **Sin recortar** (toma la foto completa; el mismo botón pasa a decir **Recortar** y devuelve los puntos como estaban). Más abajo se elige el filtro: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) o **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. Con fotos importadas, el título dice "Foto 2 de 3", el botón **Siguiente** pasa a la próxima y **Omitir** la salta; en la última vuelven "Otra página" y "Listo".
 4. **Revisión:** miniaturas de las páginas (tocar una la abre en pantalla completa con zoom), borrar páginas, agregar más y nombre del documento.
 5. **Crear PDF:** una pantalla de espera con el logo animado ("Creando tu PDF…" y luego "¡PDF listo!") cubre el cambio mientras se arma el PDF. Se guarda en la carpeta privada y se vuelve a Inicio con el PDF nuevo resaltado.
 
@@ -98,6 +98,7 @@ app/src/main/
     │   ├── OpenCv.kt                  Carga la librería nativa una sola vez
     │   ├── CargadorImagen.kt          Lee fotos reducidas y derechas (EXIF)
     │   ├── DetectorBordes.kt          Encuentra las 4 esquinas de la hoja
+    │   ├── GeometriaRecorte.kt        Mover un lado, girar las esquinas y "Sin recortar"
     │   ├── BlancoYNegro.kt            Filtro Fax: blanco y negro puro
     │   ├── Iluminacion.kt             Corrige la luz de la página (compartido por Fax y Mejorado)
     │   ├── Mejorado.kt                Filtro Mejorado: papel blanco y texto gris conservado
@@ -113,8 +114,8 @@ app/src/main/
         ├── inicio/PantallaInicio.kt      Lista de PDFs
         ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir
         ├── camara/PantallaCamara.kt      Permiso, vista previa y captura
-        ├── recorte/PantallaRecorte.kt    Filtros, Repetir, Otra página y Listo
-        ├── recorte/EditorEsquinas.kt     Foto con 4 esquinas arrastrables y lupa
+        ├── recorte/PantallaRecorte.kt    Rotar, Sin recortar, filtros, Repetir, Otra página y Listo
+        ├── recorte/EditorEsquinas.kt     Foto con 8 puntos arrastrables (esquinas y lados) y lupa
         ├── revision/PantallaRevision.kt  Miniaturas, nombre y Crear PDF
         ├── revision/VisorPagina.kt       Página en pantalla completa con zoom
         ├── revision/CapaCreandoPdf.kt    Pantalla de espera mientras se crea el PDF
@@ -143,9 +144,11 @@ Seguir este recorrido con el código abierto es la mejor forma de entender la ap
    - `CargadorImagen.cargarReducida(foto, 1600)` → Bitmap pequeño (lado mayor entre 1600 y 3200 px) ya girado según el EXIF.
    - `DetectorBordes.detectar(bitmap)` → 4 esquinas **normalizadas** (0..1).
    - `Filtros.previsualizar(bitmap, filtro)` muestra esa misma foto reducida con el filtro elegido (en Color, la foto tal cual).
-6. **Ajuste manual.** `EditorEsquinas` dibuja la foto y las esquinas. Cada arrastre llama a `escaner.moverEsquina(indice, punto)`.
-7. **Listo u Otra página** → `escaner.aceptarPagina()` → `ProcesadorPagina.procesar(foto, esquinas, filtro, destino)`:
-   - `Imgcodecs.imread` lee la foto **original completa** (12 MP) **en color** (filtro Color) o directamente **en gris** (Escala, Fax y Mejorado), sin aplicar EXIF, y `girar()` aplica la **misma** rotación EXIF que usó la vista previa. Así las esquinas normalizadas coinciden exactamente.
+6. **Ajuste manual.** `EditorEsquinas` dibuja la foto y los 8 puntos. Cada arrastre calcula la lista nueva de esquinas y llama a `escaner.cambiarEsquinas(nuevas)`.
+   - **Rotar:** `escaner.girar(horario)` gira la foto reducida 90° y también las esquinas, y suma esos grados en `giro`.
+   - **Sin recortar:** `escaner.alternarSinRecortar()` pone las esquinas en las 4 puntas de la foto, o devuelve las que había.
+7. **Listo u Otra página** → `escaner.aceptarPagina()` → `ProcesadorPagina.procesar(foto, esquinas, giro, filtro, destino)`:
+   - `Imgcodecs.imread` lee la foto **original completa** (12 MP) **en color** (filtro Color) o directamente **en gris** (Escala, Fax y Mejorado), sin aplicar EXIF, y `girar()` aplica la **misma** rotación que tenía la vista previa: la del EXIF más el `giro` del usuario. Así las esquinas normalizadas coinciden exactamente.
    - Las esquinas se multiplican por el tamaño real → `warpPerspective` "aplana" la hoja.
    - Con Fax se aplica `BlancoYNegro.aplicar()` y con Mejorado `Mejorado.aplicar()`; con Color y Escala la página enderezada se guarda tal cual. Se guarda `files/sesion/pagina_<hora>.jpg` (calidad 95 en Fax, 90 en los demás).
    - Se crea una miniatura de 400 px para Revisión y se borra la foto original de `cache/capturas`.
@@ -255,7 +258,8 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 - `cargarReducida(archivo, ladoMaximo)`:
   1. Lee solo el tamaño (`inJustDecodeBounds = true`), sin cargar píxeles.
   2. Calcula `inSampleSize` (potencia de 2): con 2 se carga 1 de cada 2 píxeles por lado, o sea 4 veces menos memoria. Una foto de 12 MP completa ocupa ~48 MB como Bitmap.
-  3. Gira con una `Matrix` según el EXIF.
+  3. Gira según el EXIF con `girar`.
+- `girar(bitmap, grados)`: devuelve una copia girada con una `Matrix` (o el mismo Bitmap si son 0 grados). La usa también el botón Rotar. **No** recicla el original: en Rotar, Compose todavía puede estar dibujándolo, y reciclarlo haría fallar la app. `cargarReducida` sí recicla el suyo, porque nadie más lo tiene.
 
 **`DetectorBordes.kt`** — busca la hoja en una copia de **600 px** (`Utils.bitmapToMat` → `Mat` RGBA → `resize` con `INTER_AREA`, el mejor método para reducir). Prueba dos métodos, en orden:
 
@@ -273,6 +277,15 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 6. `esValido`: el área debe estar entre el 15% y el 98%, la figura debe ser convexa, los ángulos razonables (`cosenoMaximo` ≤ 0,6) y debe tener **soporte**: al menos el 60% del perímetro tiene que caer sobre bordes reales (los tramos pegados al marco de la foto no cuentan). Así no se acepta un cuadrilátero inventado.
 
 Si ninguno sirve, se usa `esquinasPorDefecto()` (rectángulo con 5% de margen). Al final, `ordenarEsquinas` ordena por ángulo alrededor del centro (sentido horario) y rota la lista para que empiece en el punto con menor `x + y` (arriba a la izquierda). Así funciona aunque la hoja esté girada (lo prueba `LogicaPuraTest`).
+
+**`GeometriaRecorte.kt`** — las cuentas de la pantalla de recorte. Es Kotlin puro (sin Android ni Compose), así se prueba con JUnit en la PC:
+- `SIN_RECORTE`: las 4 puntas de la foto, (0,0), (1,0), (1,1) y (0,1).
+- `puntoMedio(esquinas, lado)`: la mitad del lado. El lado 0 va de la esquina 0 a la 1 (arriba), el 1 de la 1 a la 2 (derecha), el 2 de la 2 a la 3 (abajo) y el 3 de la 3 a la 0 (izquierda).
+- `moverLado(esquinas, lado, dx, dy, ancho, alto)`: mueve las dos esquinas de ese lado **lo mismo**, así el lado avanza paralelo a sí mismo.
+  - Solo cuenta la parte del movimiento que va **de frente al lado** (la *normal*): con el lado de arriba, el dedo puede ir en diagonal y el lado igual sube o baja derecho, sin resbalar hacia los costados. Es el producto punto entre el movimiento del dedo y la normal.
+  - Las cuentas se hacen en **píxeles** (`ancho`, `alto`) y no en 0..1: si la foto no es cuadrada, una dirección "perpendicular" en 0..1 no lo sería en la pantalla.
+  - Si una de las dos esquinas llega al borde de la foto, el lado se detiene completo (se calcula cuánto puede avanzar cada esquina antes de salirse y se usa el menor). Así no se tuerce contra el borde.
+- `girar(esquinas, horario)`: al girar la foto 90° a la derecha, un punto (x, y) pasa a (1 − y, x); a la izquierda, a (y, 1 − x). Además la lista se corre un lugar, porque la esquina que estaba abajo a la izquierda ahora queda arriba a la izquierda. Así la esquina 0 sigue siendo la de arriba a la izquierda, como espera `ProcesadorPagina`.
 
 Con 8 fotos reales, el método 1 encontraba la hoja en 1. Con el método 2 también se encuentran la firma y la lista de las fotos de prueba y las dos firmas tomadas con el OPPO. Las 3 hojas sobre la tabla de apoyo, que se salen de la foto por arriba y por los lados, siguen con el rectángulo por defecto, igual que antes.
 
@@ -373,7 +386,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 
 **`ProcesadorPagina.kt`**
 - Todo se hace con `Mat` (memoria nativa) en vez de Bitmap, para no agotar la memoria de Java con 12 MP.
-- `imread(..., IMREAD_COLOR o IMREAD_GRAYSCALE, or IMREAD_IGNORE_ORIENTATION)` + `girar()`: en Escala, Fax y Mejorado se lee directamente en gris (3 veces menos datos que en color); en Color, con sus 3 canales. Luego se gira "a mano" con la misma rotación EXIF de la vista previa (`Core.rotate`).
+- `imread(..., IMREAD_COLOR o IMREAD_GRAYSCALE, or IMREAD_IGNORE_ORIENTATION)` + `girar()`: en Escala, Fax y Mejorado se lee directamente en gris (3 veces menos datos que en color); en Color, con sus 3 canales. Luego se gira "a mano" con la misma rotación de la vista previa (`Core.rotate`): la del EXIF más el `giro` que eligió el usuario con Rotar, `(exif + giro) % 360`.
 - `enderezar()`:
   - Esquinas × tamaño real → `Point`.
   - Ancho de la página = el mayor entre lado superior e inferior; alto = el mayor entre izquierdo y derecho.
@@ -400,6 +413,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | `paginas` | `mutableStateListOf`: Compose se entera cuando se agrega o quita una página. |
 | `nombreDocumento` | Lo edita el campo de texto de Revisión. |
 | `vistaPrevia`, `esquinas` | Estado de la pantalla de recorte (foto reducida con el filtro y las 4 esquinas). |
+| `sinRecortar` | `true` si las esquinas son las 4 puntas de la foto. No se guarda: se calcula cada vez que se lee (`get() = ...`) a partir de `esquinas`, así que Compose también se entera cuando cambia. |
 | `filtro` | Filtro elegido; empieza en **Mejorado** y se conserva entre páginas. |
 | `ocupado` | `true` mientras corre una tarea; la UI desactiva botones y muestra un indicador de carga. |
 | `mensajeError` | Se muestra como Toast desde `NavegacionApp`. |
@@ -423,7 +437,12 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - `cargarParaVer(pagina)`: función `suspend` que carga la página a ~1500-3000 px para el visor con zoom (en un hilo de E/S).
 - `init { ... }`: al crearse el ViewModel (cuando se abre la app) vacía `files/sesion` y `cache/capturas` en un hilo de E/S. Si Android cerró la app a mitad de un escaneo, las fotos de ese documento no quedan olvidadas en el celular.
 - `crearPdf` mide el tiempo con `SystemClock.elapsedRealtime()` (un reloj que no cambia si el usuario ajusta la hora) y completa la espera mínima con `delay(...)`. Si el tiempo ya pasó, el número es negativo y `delay` no espera nada.
-- `moverEsquina` crea una **lista nueva** (`toMutableList().also { ... }`) en vez de modificar la actual, para que Compose detecte el cambio.
+- `cambiarEsquinas(nuevas)` reemplaza la lista completa. El editor arma siempre una **lista nueva** (`toMutableList().also { ... }` o la que devuelve `moverLado`) en vez de modificar la actual, para que Compose detecte el cambio.
+- **Rotar** (`girar(horario)`):
+  - En un hilo de fondo gira la foto reducida (`vistaPreviaOriginal`) y también la que tiene el filtro (`vistaPrevia`), así no hay que volver a calcular el filtro. Con Color las dos son el **mismo** Bitmap (`===`) y se gira una sola vez.
+  - Gira las esquinas con `GeometriaRecorte.girar` y suma los grados en `giro` (90 a la derecha, 270 a la izquierda, siempre `% 360`). `aceptarPagina` le pasa ese `giro` a `ProcesadorPagina`.
+  - Al cargar otra foto, `giro` vuelve a 0.
+- **Sin recortar** (`alternarSinRecortar`): guarda las esquinas actuales en `esquinasRecortadas` y pone `SIN_RECORTE`. Al tocar **Recortar** las devuelve (si no hay, usa el rectángulo por defecto). Rotar también gira las guardadas.
 
 **`InicioViewModel.kt`** — `documentos`, `mensaje` (Snackbar), `refrescar`, `borrar`, `guardarEnDescargas` (atrapa `IOException` y `SecurityException`) y `uriCompartible`.
 
@@ -518,17 +537,22 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - "Repetir" se cambia por **Omitir** (no tiene sentido "repetir" una foto de la galería).
   - Si quedan más fotos, en vez de "Otra página" y "Listo" hay un solo botón, **Siguiente**; `return@Row` sale del bloque de la fila antes de dibujar los otros dos.
 - `BackHandler` ignora "atrás" mientras se procesa, para no perder la página.
-- Fila de `FilterChip` (Color, Escala, Fax, Mejorado) entre la foto y los botones; se desactivan mientras se procesa.
+- Debajo de la foto, una fila con **Rotar a la izquierda**, **Rotar a la derecha** y **Sin recortar / Recortar** (`HerramientaRecorte`: ícono arriba y texto abajo, como en la referencia). Cada una ocupa un tercio (`Modifier.weight(1f)`) y el texto puede ir en dos renglones. Se ven más claras y no responden mientras se procesa.
+- Fila de `FilterChip` (Color, Escala, Fax, Mejorado) entre esa fila y los botones; se desactivan mientras se procesa.
 
 **`recorte/EditorEsquinas.kt`**
 - **Truco del `aspectRatio`:** la caja tiene la misma proporción que la foto, así la imagen la llena exactamente y las coordenadas de la caja coinciden con las de la foto.
-- **`rememberUpdatedState`:** `pointerInput(Unit)` se configura una sola vez y sus lambdas recuerdan los valores de ese momento. `rememberUpdatedState` les da siempre el valor más reciente de `esquinas`, `alMoverEsquina` y `habilitado`.
+- **`rememberUpdatedState`:** `pointerInput(Unit)` se configura una sola vez y sus lambdas recuerdan los valores de ese momento. `rememberUpdatedState` les da siempre el valor más reciente de `esquinas`, `alCambiarEsquinas` y `habilitado`.
+- **8 puntos:** del 0 al 3 son las esquinas y del 4 al 7 la mitad de cada lado (`puntosEditables`). El punto del medio de un lado **más corto que 56 dp** no se muestra (`null`): quedaría casi encima de las esquinas.
 - **Gesto propio en vez de `detectDragGestures`:** `detectDragGestures` espera a que el dedo recorra unos milímetros (touch slop) y avisa desde *ese* punto, no desde donde se tocó; la esquina quedaba siempre un poco atrás del dedo. Con `awaitEachGesture` + `awaitFirstDown` + `drag`:
-  1. Al tocar se elige la esquina más cercana (radio de 48 dp).
-  2. Se guarda el `desfase` entre el dedo y la esquina.
-  3. En cada movimiento: `esquina = posición del dedo + desfase`, limitada a 0..1. Usar la posición absoluta (en vez de sumar desplazamientos) evita errores acumulados.
-- **Lupa:** `Modifier.magnifier` (Android 9+) con zoom 2,5x, arriba del dedo (o abajo si el dedo está muy arriba). Con `Offset.Unspecified` se oculta.
-- `Canvas` dibuja el cuadrilátero (relleno translúcido + borde de 2 dp) en **naranja** y los 4 círculos (8 dp de radio; 11 dp el que se arrastra). Los círculos son solo el dibujo: el área para tocarlos sigue siendo de 48 dp, así que achicarlos no cambia la precisión.
+  1. Al tocar se elige el punto más cercano de los 8 (radio de 48 dp). Si hay empate gana la esquina, porque `minBy` se queda con el primero y las esquinas van primero.
+  2. Se guardan las esquinas del inicio (`inicio`) y el `desfase` entre el dedo y el punto.
+  3. En cada movimiento:
+     - **Esquina:** `esquina = posición del dedo + desfase`, limitada a 0..1.
+     - **Punto del medio:** `GeometriaRecorte.moverLado` con el movimiento total del dedo desde que tocó. El lado avanza paralelo y de frente.
+     - Siempre se parte de la posición del inicio, no de la anterior: así no se acumulan errores.
+- **Lupa:** `Modifier.magnifier` (Android 9+) con zoom 2,5x, arriba del dedo (o abajo si el dedo está muy arriba). Muestra el punto que se arrastra (con un lado, su mitad). Con `Offset.Unspecified` se oculta.
+- `Canvas` dibuja el cuadrilátero (relleno translúcido + borde de 2 dp) en **naranja** y los 8 círculos (8 dp de radio; 11 dp el que se arrastra). Los círculos son solo el dibujo: el área para tocarlos sigue siendo de 48 dp, así que achicarlos no cambia la precisión.
 
 **`revision/PantallaRevision.kt`**
 - El `Scaffold` está dentro de un `Box` junto con la capa de espera. Como la capa va **después**, se dibuja encima de todo: barra superior, botones de abajo y barras del sistema.
@@ -659,6 +683,10 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | `ic_galeria` | photo_library (contorno), botón Importar |
 | `ic_siguiente` | arrow_forward, botón Siguiente (`autoMirrored`: se voltea en idiomas de derecha a izquierda) |
 | `ic_repetir` | refresh |
+| `ic_rotar_izquierda` | rotate_left, Rotar a la izquierda |
+| `ic_rotar_derecha` | rotate_right, Rotar a la derecha |
+| `ic_sin_recortar` | crop_free, Sin recortar |
+| `ic_recortar` | crop, Recortar (vuelve a los puntos de antes) |
 | `ic_pdf` | picture_as_pdf |
 
 **`ilustracion_escanear.xml`** — la ilustración de la portada: una hoja con texto y firma, un celular que la escanea (con el marco naranja de la app y una línea de escaneo azul), una insignia azul con un visto bueno y destellos decorativos. Es un `VectorDrawable` hecho a mano (no viene de Material Icons):
@@ -670,6 +698,11 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 
 **`LogicaPuraTest.kt`** — corre en la PC con JUnit (no necesita celular):
 - `ordenarEsquinas` con puntos desordenados y con una hoja girada 30°.
+- `GeometriaRecorte`:
+  - `moverLado` solo avanza de frente al lado (lo que el dedo se mueve de costado no cuenta);
+  - contra el borde de la foto, el lado se detiene sin torcerse;
+  - `puntoMedio` cae en la mitad del lado;
+  - `girar` deja las esquinas en el mismo orden que `ordenarEsquinas`, y girar a la derecha y luego a la izquierda (o 4 veces a la derecha) deja todo como estaba.
 - `Mejorado.calcularCurva`: el papel queda blanco, lo más oscuro queda negro, los grises quedan en medio y la curva nunca baja; y una página sin texto no rompe el cálculo.
 - `ImportadorFotos.muestreoPara`: una foto de 12 o 16 MP no se reduce; una de 50 MP se reduce a la mitad y una de 108 MP a la cuarta parte.
 - `limpiarNombre` con caracteres prohibidos, con nombre vacío, con caracteres invisibles o de control y con puntos al inicio.
@@ -694,7 +727,10 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | Plantillas de texto | `"Página ${indice + 1}"` | `"Página " + (indice + 1)` | UI |
 | Lambdas y tipos función | `alCapturar: (File) -> Unit` | Interfaz funcional (`Consumer<File>`) | Parámetros de las pantallas |
 | Lambda al final | `ejecutar("msg") { ... }` | `ejecutar("msg", () -> { ... })` | `EscanerViewModel.kt` |
-| Referencia a función | `escaner::moverEsquina` | `escaner::moverEsquina` (igual que Java 8) | `PantallaRecorte.kt` |
+| Referencia a función | `escaner::cambiarEsquinas` | `escaner::cambiarEsquinas` (igual que Java 8) | `PantallaRecorte.kt` |
+| Desestructurar en un `for` | `for ((posicion, direccion, limite) in lista)` sobre `Triple` | Variable + `getFirst()`, `getSecond()`, `getThird()` | `GeometriaRecorte.moverLado` |
+| `takeIf` | `punto.takeIf { largo >= ladoMinimo }` da el punto o `null` | `largo >= ladoMinimo ? punto : null` | `EditorEsquinas.puntosEditables` |
+| Propiedad calculada | `val sinRecortar get() = esquinas == SIN_RECORTE` | Método `isSinRecortar()` | `EscanerViewModel.kt` |
 | Desestructuración | `val (supIzq, supDer, infDer, infIzq) = lista` | 4 líneas con `lista.get(i)` | `ProcesadorPagina.kt` |
 | Pares | `imagen to esquinas` → `Pair` | Clase propia o `Map.Entry` | `EscanerViewModel.cargarFoto` |
 | Funciones de alcance | `apply { }`, `also { }`, `let { }` | Varias líneas repitiendo la variable | `Carpetas.kt`, `CargadorImagen.kt` |
@@ -892,7 +928,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **Filtro Mejorado** (corrige la luz sin borrar el texto gris), por defecto. Nombres nuevos: Color, Escala, Fax y Mejorado.
 - [x] **Importar fotos desde la galería** (hasta 20, sin permisos; HEIC, PNG y fotos enormes incluidas).
 - [x] **Fax con imágenes pequeñas:** se agrandan antes de pasar a blanco y negro, para que las letras no salgan empastadas.
-- [ ] 8 puntos de ajuste en el recorte, rotar y "Sin recortar".
+- [x] **8 puntos de ajuste** en el recorte (esquinas y lados), **Rotar** a la izquierda y a la derecha y **Sin recortar**.
 - [ ] Pantalla de filtros aparte, con zoom.
 - [ ] Detección de la hoja en vivo en la cámara.
 - [ ] Girar una página 90° desde Revisión.

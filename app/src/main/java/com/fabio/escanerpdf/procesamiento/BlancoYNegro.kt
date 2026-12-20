@@ -76,7 +76,7 @@ object BlancoYNegro {
             val margen = max(1, min(negro.rows(), negro.cols()) / DIVISOR_MARGEN_NUCLEO)
             val borde = Point((negro.cols() - 1).toDouble(), (negro.rows() - 1).toDouble())
             Imgproc.rectangle(nucleo, Point(0.0, 0.0), borde, Scalar(0.0), 2 * margen + 1)
-            Imgproc.findContours(nucleo, contornos, jerarquia, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            Imgproc.findContours(nucleo, contornos, jerarquia, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
 
             for (contorno in contornos) {
                 val (x, y) = contorno.get(0, 0).map { it.toInt() }

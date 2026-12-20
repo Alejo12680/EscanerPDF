@@ -289,7 +289,8 @@ Con 8 fotos reales, el método 1 encontraba la hoja en 1. Con el método 2 tambi
 7. Un píxel es **zona oscura** si está por debajo del 70% del brillo del papel (`UMBRAL_OSCUROS`). Rellena barras, logos y grises medios.
 8. Negro = texto **o** zona oscura.
 9. **`conservarConNucleo`:** cada mancha negra (un grupo de píxeles conectados) se conserva solo si tiene un **núcleo oscuro**, es decir, al menos un píxel más oscuro que el papel en `max(20, 24 × ruido de la página)` niveles (`VECES_RUIDO_NUCLEO`). Si no lo tiene, se borra **completa**.
-   - `findContours` (`RETR_EXTERNAL`) busca los núcleos, y desde un punto de cada uno se lanza un `floodFill` con `FLOODFILL_MASK_ONLY`: el relleno pinta en una máscara toda la mancha que está conectada a ese núcleo. Lo pintado es lo que se conserva.
+   - `findContours` (`RETR_LIST`) busca **todos** los núcleos, y desde un punto de cada uno se lanza un `floodFill` con `FLOODFILL_MASK_ONLY`: el relleno pinta en una máscara toda la mancha que está conectada a ese núcleo. Lo pintado es lo que se conserva. Si el punto ya está pintado (porque su mancha ya se rellenó desde otro núcleo), se salta.
+   - **Por qué `RETR_LIST` y no `RETR_EXTERNAL`:** `RETR_EXTERNAL` solo devuelve los contornos **de afuera**. Lo que está **dentro de un recuadro cerrado** (las celdas de un formulario) queda "adentro" del contorno del recuadro y no se devolvía: esas letras se quedaban sin núcleo y se borraban, aunque fueran negras. `RETR_LIST` devuelve todos los contornos, sin importar si uno está dentro de otro.
    - Como se decide por mancha completa, las letras no se adelgazan: la parte tenue de un trazo se conserva porque está pegada a su parte oscura.
    - Los núcleos que caen en el **1% junto al filo** de la página no cuentan (`DIVISOR_MARGEN_NUCLEO`; se borran dibujando un `rectangle` negro grueso sobre el borde). Cuando el recorte alcanza a tomar unos píxeles de la mesa, esa franja oscura no "salva" el grano del papel que tiene pegado. Lo que entra más en la hoja, como un texto cortado por el borde o una barra, conserva su núcleo.
 10. Al final, `medianBlur 3x3` quita puntos sueltos.
@@ -325,10 +326,12 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Núcleo oscuro fijo (60% del brillo del papel) | Limpiaba el kraft, pero borraba **todo** el título gris de Bancolombia y algunos puntos de las íes. Descartado. |
 | Núcleo oscuro según el ruido de cada zona | Cerca de la escritura el ruido medido sube y se borraban palabras enteras de la lista. Descartado. |
 | Margen sin núcleos del 2% del lado | Borraba partes reales junto al borde de las hojas de Bancolombia. Se dejó en 1%. |
-| **Núcleo oscuro según el ruido de la página, sin núcleos en el 1% del borde (actual)** | Firmas en kraft del OPPO: de 2.038 y 2.167 manchas a 50 y 51 (prácticamente solo la firma y el texto). Hoja blanca del OPPO con sombra abajo: de 1.338 a 23. Hojas de Bancolombia: iguales a la versión anterior, título incluido; solo se van motitas y algunas líneas sueltas del borde (~0,1% de la página). 0,2–0,7 s por página en el OPPO. |
+| **Núcleo oscuro según el ruido de la página, sin núcleos en el 1% del borde (se mantiene)** | Firmas en kraft del OPPO: de 2.038 y 2.167 manchas a 50 y 51 (prácticamente solo la firma y el texto). Hoja blanca del OPPO con sombra abajo: de 1.338 a 23. Hojas de Bancolombia: iguales a la versión anterior, título incluido; solo se van motitas y algunas líneas sueltas del borde (~0,1% de la página). 0,2–0,7 s por página en el OPPO. |
+| **Buscar los núcleos con `RETR_LIST` (actual)** | Un registro civil (todo hecho de recuadros) perdía casi todo su texto: con `RETR_EXTERNAL` nada de lo que estaba dentro de un recuadro tenía núcleo. Se reprodujo con un registro civil de prueba y una copia exacta de Fax en Python (0,005% de diferencia con la app). Con `RETR_LIST` vuelven el texto gris y el escrito a máquina. En papel reciclado simulado las manchas quedaron **iguales (116 → 116)**: la regla del núcleo no cambió, solo se arregló el error. Las firmas sobre kraft y las hojas de Bancolombia no tenían recuadros, por eso no se notaba. |
 
 **`Mejorado.kt`** (filtro **Mejorado**) — papel blanco parejo **sin** forzar blanco o negro. Nació porque Fax borró mucho texto de un registro civil:
-- **La causa en Fax:** el paso 9 (núcleo oscuro) solo conserva una mancha si tiene algún punto muy oscuro. Eso quita los poros del papel reciclado, pero el texto **impreso en gris** nunca llega a esa oscuridad y se borra completo. Con un documento de prueba (etiquetas en gris, datos a máquina, sombra y luz amarilla), Fax dejó en blanco el 100% de las etiquetas grises y también datos escritos a máquina. Mejorado conservó el 100%.
+- **La causa en Fax:** sobre todo un error en el paso 9: todo lo que estaba dentro de un recuadro se borraba (ya corregido, ver `RETR_LIST` arriba). Con un documento de prueba (etiquetas en gris, datos a máquina, sombra y luz amarilla), antes de la corrección Fax dejaba en blanco el 100% de las etiquetas grises y los datos a máquina. Mejorado conservó el 100%.
+- Aun corregido, en papel con **mucho grano** Fax exige un núcleo muy oscuro (es lo que quita los poros), y el texto gris claro no lo alcanza. Mejorado no decide blanco o negro, así que no tiene ese problema.
 - **Pasos:**
   1. `Iluminacion.estimarFondo` + `Iluminacion.normalizar`: lo mismo que Fax. El papel queda en ~255 aunque tenga sombras o luz amarilla.
   2. **Nitidez** (máscara de enfoque): `resultado = normalizada + 0,6 × (normalizada − desenfocada)`, con `GaussianBlur` de σ = lado mayor / 2500 (σ ≈ 1,5 px en una foto de 12 MP). Los bordes de las letras quedan más definidos.
@@ -801,7 +804,9 @@ PdfBox trae BouncyCastle 1.72, una librería de cifrado de 2022:
 
 ### Fax (blanco y negro): equilibrios
 
-> **Texto impreso en gris** (formularios, registros civiles, sellos claros): Fax puede borrarlo por completo por la regla del núcleo oscuro. Para esos documentos está **Mejorado**, que viene marcado por defecto. Fax no se cambió porque sus ajustes se validaron con fotos reales de papel reciclado; retocarlo pide volver a probar con fotos así.
+> **Texto dentro de recuadros** (formularios, registros civiles): Fax lo borraba por un error al buscar los núcleos oscuros; ya está corregido (sección 5.4, `RETR_LIST`).
+>
+> **Texto impreso en gris sobre papel con mucho grano** (kraft, reciclado): Fax todavía puede borrarlo, porque ahí exige un núcleo tan oscuro como el que quita los poros. Para esos documentos está **Mejorado**, que viene marcado por defecto. La regla del núcleo no se tocó para no traer de vuelta las manchas.
 
 El corte local compara cada píxel con la tinta y el papel de su alrededor. Con texto funciona muy bien, pero dentro de una zona oscura **más grande que ese alrededor** no hay papel cerca, el contraste es bajo y el centro quedaría blanco (solo se verían los contornos). Por eso `BlancoYNegro` agrega una regla para "zonas oscuras" (sección 5.4). Lo que todavía puede pasar:
 

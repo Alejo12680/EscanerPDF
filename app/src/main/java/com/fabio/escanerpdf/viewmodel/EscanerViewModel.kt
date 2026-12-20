@@ -21,6 +21,7 @@ import com.fabio.escanerpdf.datos.Punto
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
 import com.fabio.escanerpdf.procesamiento.CargadorImagen
 import com.fabio.escanerpdf.procesamiento.DetectorBordes
+import com.fabio.escanerpdf.procesamiento.DetectorHojaClara
 import com.fabio.escanerpdf.procesamiento.Filtros
 import com.fabio.escanerpdf.procesamiento.GeneradorPdf
 import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
@@ -101,9 +102,9 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         Carpetas.vaciar(Carpetas.capturas(contexto))
     }
 
-    fun cargarFoto(foto: File) {
+    fun cargarFoto(foto: File, hojaEnVivo: Boolean) {
         cancelarImportacion()
-        ejecutar("No se pudo abrir la foto") { mostrarFoto(foto) }
+        ejecutar("No se pudo abrir la foto") { mostrarFoto(foto, hojaEnVivo) }
     }
 
     fun importarFotos(uris: List<Uri>, alListo: () -> Unit) {
@@ -150,13 +151,13 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         ejecutar("No se pudo abrir la foto") { mostrarFoto(siguiente) }
     }
 
-    private suspend fun mostrarFoto(foto: File) {
+    private suspend fun mostrarFoto(foto: File, hojaEnVivo: Boolean = false) {
         fotoActual = foto
         vistaPrevia = null
         limpiarFiltros()
         val (original, detectadas) = withContext(Dispatchers.Default) {
             val imagen = CargadorImagen.cargarReducida(foto, LADO_VISTA_PREVIA)
-            imagen to DetectorBordes.detectar(imagen)
+            imagen to if (hojaEnVivo) DetectorHojaClara.detectarParaRecorte(imagen) else DetectorBordes.detectar(imagen)
         }
         if (fotoActual != foto) return
         vistaPrevia = original

@@ -33,7 +33,9 @@ object DetectorBordes {
     private const val MARGEN_MARCO = 4
     private const val LADO_APERTURA = 15.0
 
-    fun detectar(imagen: Bitmap): List<Punto> {
+    fun detectar(imagen: Bitmap): List<Punto> = buscar(imagen) ?: esquinasPorDefecto()
+
+    fun buscar(imagen: Bitmap): List<Punto>? {
         OpenCv.asegurarCargado()
         val rgba = Mat()
         val pequena = Mat()
@@ -42,15 +44,11 @@ object DetectorBordes {
             val escala = LADO_DETECCION / max(rgba.cols(), rgba.rows())
             Imgproc.resize(rgba, pequena, Size(), escala, escala, Imgproc.INTER_AREA)
 
-            val cuadrilatero = buscarPorContornos(pequena) ?: buscarPorRegion(pequena)
+            val cuadrilatero = buscarPorContornos(pequena) ?: buscarPorRegion(pequena) ?: return null
 
             val ancho = pequena.cols().toFloat()
             val alto = pequena.rows().toFloat()
-            return if (cuadrilatero == null) {
-                esquinasPorDefecto()
-            } else {
-                ordenarEsquinas(cuadrilatero.map { Punto(it.x.toFloat() / ancho, it.y.toFloat() / alto) })
-            }
+            return ordenarEsquinas(cuadrilatero.map { Punto(it.x.toFloat() / ancho, it.y.toFloat() / alto) })
         } finally {
             rgba.release()
             pequena.release()
@@ -73,7 +71,7 @@ object DetectorBordes {
 
             val areaMinima = bordes.cols().toDouble() * bordes.rows() * AREA_MINIMA
             return contornos
-                .sortedByDescending { Imgproc.contourArea(it) }
+                .sortedByDescending { areaPoligono(it.toList()) }
                 .take(10)
                 .firstNotNullOfOrNull { contorno -> aproximarCuadrilatero(contorno, areaMinima) }
         } finally {
@@ -122,7 +120,7 @@ object DetectorBordes {
             Imgproc.morphologyEx(region, region, Imgproc.MORPH_OPEN, nucleoApertura)
             nucleoApertura.release()
             Imgproc.findContours(region, contornos, jerarquia, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_NONE)
-            val contorno = contornos.maxByOrNull { Imgproc.contourArea(it) } ?: return null
+            val contorno = contornos.maxByOrNull { areaPoligono(it.toList()) } ?: return null
             val puntos = contorno.toArray()
 
             val aproximado = aproximarConCasco(puntos) ?: return null
@@ -224,7 +222,7 @@ object DetectorBordes {
         return conteo.maxByOrNull { it.value }?.key
     }
 
-    private fun aproximarConCasco(puntos: Array<Point>): List<Point>? {
+    internal fun aproximarConCasco(puntos: Array<Point>): List<Point>? {
         val contorno = MatOfPoint(*puntos)
         val indices = MatOfInt()
         val curva = MatOfPoint2f()
@@ -322,7 +320,17 @@ object DetectorBordes {
         return convexo
     }
 
-    private fun cosenoMaximo(esquinas: List<Point>): Double = (0 until 4).maxOf { i ->
+    internal fun areaPoligono(puntos: List<Point>): Double {
+        var doble = 0.0
+        for (i in puntos.indices) {
+            val actual = puntos[i]
+            val siguiente = puntos[(i + 1) % puntos.size]
+            doble += actual.x * siguiente.y - siguiente.x * actual.y
+        }
+        return abs(doble) / 2
+    }
+
+    internal fun cosenoMaximo(esquinas: List<Point>): Double = (0 until 4).maxOf { i ->
         val a = esquinas[(i + 3) % 4]
         val b = esquinas[i]
         val c = esquinas[(i + 1) % 4]

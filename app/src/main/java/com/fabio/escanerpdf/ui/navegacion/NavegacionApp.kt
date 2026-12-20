@@ -77,8 +77,8 @@ fun NavegacionApp() {
             PantallaCamara(
                 cantidadPaginas = escaner.paginas.size,
                 importando = escaner.ocupado,
-                alCapturar = { foto ->
-                    escaner.cargarFoto(foto)
+                alCapturar = { foto, hojaEnVivo ->
+                    escaner.cargarFoto(foto, hojaEnVivo)
                     navController.navigate(Rutas.RECORTE)
                 },
                 alImportar = { fotos ->

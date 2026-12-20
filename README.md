@@ -41,7 +41,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 0. **Bienvenida:** al abrir la app aparece el logo sobre un fondo azulado, con una animación corta (la línea roja "escanea" la hoja). Después pasa sola a Inicio.
 
 1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Abajo, la barra **"Desliza para escanear"** abre la cámara. Cada uno tiene **Abrir**, **Compartir**, **Descargas** (copiar a la carpeta pública) y **Borrar**. Arriba, **Cerrar** cierra la app por completo.
-2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
+2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Cuando la app encuentra la hoja, la marca **en vivo con un área azul** y aparece "Mantén la cámara fija"; si la hoja sale de la imagen, el área desaparece. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
 3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las ajusta si hace falta (con lupa). Hay **8 puntos**: las 4 esquinas y uno en la mitad de cada lado, que mueve ese lado completo. Abajo están **Rotar a la izquierda**, **Rotar a la derecha**, **Sin recortar** (toma la foto completa; el mismo botón pasa a decir **Recortar** y devuelve los puntos como estaban) y **Siguiente**. Con fotos importadas, el título dice "Foto 2 de 3" y **Omitir** salta la foto.
 4. **Filtros:** la página ya enderezada, en su resolución real, con zoom (pellizcar o tocar dos veces) para ver si quedó nítida o pixelada. Abajo, una tira con 4 miniaturas de la misma página: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) y **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. **Otra página** vuelve a la cámara y **Listo** pasa a Revisión; con fotos importadas, mientras queden más, hay un solo botón: **Siguiente foto**. "Atrás" vuelve al recorte sin perder los puntos.
 5. **Revisión:** miniaturas de las páginas (tocar una la abre en pantalla completa con zoom), borrar páginas, agregar más y nombre del documento.
@@ -100,6 +100,8 @@ app/src/main/
     │   ├── CargadorImagen.kt          Lee fotos reducidas y derechas (EXIF)
     │   ├── DetectorBordes.kt          Encuentra las 4 esquinas de la hoja
     │   ├── GeometriaRecorte.kt        Mover un lado, girar las esquinas y "Sin recortar"
+    │   ├── DetectorHojaClara.kt       Busca la hoja como la mancha clara y rectangular más grande (rápido, para la cámara en vivo)
+    │   ├── SeguimientoHoja.kt         Suaviza la hoja detectada en vivo para que el área azul no salte
     │   ├── BlancoYNegro.kt            Filtro Fax: blanco y negro puro
     │   ├── Iluminacion.kt             Corrige la luz de la página (compartido por Fax y Mejorado)
     │   ├── Mejorado.kt                Filtro Mejorado: papel blanco y texto gris conservado
@@ -114,7 +116,7 @@ app/src/main/
         ├── bienvenida/PantallaBienvenida.kt  Logo animado al abrir la app
         ├── inicio/PantallaInicio.kt      Lista de PDFs
         ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir
-        ├── camara/PantallaCamara.kt      Permiso, vista previa y captura
+        ├── camara/PantallaCamara.kt      Permiso, vista previa, hoja en vivo (área azul) y captura
         ├── recorte/PantallaRecorte.kt    Rotar, Sin recortar, Repetir/Omitir y Siguiente
         ├── recorte/EditorEsquinas.kt     Foto con 8 puntos arrastrables (esquinas y lados) y lupa
         ├── filtros/PantallaFiltros.kt    Página enderezada con zoom, tira de filtros, Otra página y Listo
@@ -141,7 +143,7 @@ Seguir este recorrido con el código abierto es la mejor forma de entender la ap
 1. **Inicio → Cámara.** En `PantallaInicio` se toca "Escanear". `NavegacionApp` llama a `escaner.nuevoDocumento()` (vacía la sesión anterior) y navega a `camara`.
 2. **Permiso.** `PantallaCamara` revisa el permiso de cámara; si falta, lo pide con `rememberLauncherForActivityResult`.
 3. **Captura.** `tomarFoto()` le pide a CameraX que guarde un JPEG en `cache/capturas/foto_<hora>.jpg`, siempre en vertical. Según el celular, el giro se aplica de dos formas: algunos guardan la foto "acostada" y anotan en el EXIF cuántos grados hay que girarla; otros (como el Moto g22) ya giran los píxeles y dejan el EXIF en 0. La app funciona con ambos porque siempre lee el EXIF.
-4. **Cámara → Recorte.** `alCapturar(foto)` llama a `escaner.cargarFoto(foto)` y navega a `recorte`.
+4. **Cámara → Recorte.** `alCapturar(foto, hojaEnVivo)` llama a `escaner.cargarFoto(foto, hojaEnVivo)` y navega a `recorte`. `hojaEnVivo` dice si el área azul se veía al tocar el disparador.
    - **O importar:** "Importar" abre el selector de fotos. `escaner.importarFotos(fotos)` copia cada una a `cache/capturas/importada_<hora>_<n>.jpg` con `ImportadorFotos`, navega a `recorte` y carga la primera; las demás esperan en una cola. Desde ahí siguen el mismo camino que una foto de la cámara.
 5. **Vista previa y detección** (`EscanerViewModel.cargarFoto`, en un hilo de fondo):
    - `CargadorImagen.cargarReducida(foto, 1600)` → Bitmap pequeño (lado mayor entre 1600 y 3200 px) ya girado según el EXIF.
@@ -284,7 +286,36 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 5. `ajustarLados`: la aproximación traza cuerdas que quedan unos píxeles por dentro del borde real. Por eso cada punto del contorno se asigna al lado más cercano, se ajusta una **recta** a cada lado (`fitLine` con `DIST_HUBER`, que ignora puntos raros) y las esquinas son los **cruces** de rectas vecinas.
 6. `esValido`: el área debe estar entre el 15% y el 98%, la figura debe ser convexa, los ángulos razonables (`cosenoMaximo` ≤ 0,6) y debe tener **soporte**: al menos el 60% del perímetro tiene que caer sobre bordes reales (los tramos pegados al marco de la foto no cuentan). Así no se acepta un cuadrilátero inventado.
 
-Si ninguno sirve, se usa `esquinasPorDefecto()` (rectángulo con 5% de margen). Al final, `ordenarEsquinas` ordena por ángulo alrededor del centro (sentido horario) y rota la lista para que empiece en el punto con menor `x + y` (arriba a la izquierda). Así funciona aunque la hoja esté girada (lo prueba `LogicaPuraTest`).
+Si ninguno sirve, `buscar(imagen)` devuelve `null` y `detectar(imagen)` usa `esquinasPorDefecto()` (rectángulo con 5% de margen). El recorte usa `detectar`, que siempre entrega 4 esquinas.
+
+**Área de un contorno (`areaPoligono`):** para elegir el contorno más grande se calcula su área a mano con la **fórmula del cordón de zapato**: se suma `x × y_siguiente − x_siguiente × y` en cada vértice y la mitad del valor absoluto es el área. Antes se usaba `Imgproc.contourArea`, pero en el emulador daba un área equivocada con contornos de puntos enteros (5698 en vez de 24651 en una de las pruebas), y no se sabe si también pasa en algunos celulares. Donde `contourArea` acertaba, el resultado es el mismo; donde fallaba, ahora se elige bien. Con la cita de prueba, las esquinas quedaron más cerca de las reales. Al final, `ordenarEsquinas` ordena por ángulo alrededor del centro (sentido horario) y rota la lista para que empiece en el punto con menor `x + y` (arriba a la izquierda). Así funciona aunque la hoja esté girada (lo prueba `LogicaPuraTest`).
+
+**`DetectorHojaClara.kt`** — la búsqueda rápida de la hoja, pensada para la cámara en vivo. Nació porque `DetectorBordes` en vivo era lento y se equivocaba: uno de sus métodos parte del **centro** de la imagen (pensado para una foto ya tomada, con la hoja al medio). Con la hoja abajo, en el OPPO no la encontraba o marcaba la alfombrilla del mouse. La idea: **la hoja suele ser la mancha clara y rectangular más grande de la imagen**.
+1. Reduce la imagen a 320 px (`LADO_EN_VIVO`) y la pasa a gris con un desenfoque suave.
+2. **Otsu** (`THRESH_OTSU`): elige solo el umbral que mejor separa lo claro de lo oscuro y deja una máscara blanca y negra.
+3. **Cierre** (`MORPH_CLOSE`, 9x9) rellena las letras dentro de la hoja; **apertura** (`MORPH_OPEN`, 9x9) corta uniones finas, como una raya de la alfombrilla pegada a la hoja.
+4. Se le agrega un marco negro de 1 píxel (`copyMakeBorder`) antes de `findContours`, para que una hoja cortada por el borde de la imagen tenga su contorno completo. `Point(-1.0, -1.0)` devuelve las coordenadas a su lugar.
+5. De las 3 manchas más grandes, la primera que **parezca una hoja**:
+   - ocupa entre el 8% y el 97% de la imagen;
+   - `aproximarConCasco` (de `DetectorBordes`) la reduce a 4 esquinas;
+   - la mancha llena al menos el 85% de ese cuadrilátero (`LLENADO_MINIMO`): un círculo o una mancha irregular no pasa;
+   - ángulos razonables (`cosenoMaximo` ≤ 0,7);
+   - toca **como mucho 2 bordes** de la imagen. Un cielo o una pared que llena el fondo toca 3 o 4 y se descarta; una hoja cortada por un lado o una esquina sí vale.
+- Tarda unos 3 ms en la PC; con las capturas del OPPO encontró la hoja en todas, incluidas las que el detector anterior no veía o confundía.
+- **Límite:** una hoja blanca sobre una mesa blanca no se distingue por brillo; ahí el área no aparece (el recorte igual usa el detector de siempre).
+- `detectarParaRecorte(imagen)`: se usa solo si el área azul se veía al tomar la foto. Busca la hoja con los dos detectores sobre la foto real (este a 640 px, para más precisión) y `elegirParaRecorte` decide:
+  - si los dos encuentran casi lo mismo (esquinas a menos del 3%), usa el de `DetectorBordes`, que ajusta rectas a los lados y es un poco más preciso;
+  - si no coinciden, usa la hoja clara, que es lo que el usuario vio en azul;
+  - si la hoja clara no aparece, queda como siempre.
+- Las fotos importadas y las tomadas sin área azul siguen usando solo `DetectorBordes.detectar`, igual que antes.
+- `impar()`: los tamaños de los núcleos se agrandan en proporción a la imagen y siempre quedan impares, como pide OpenCV.
+
+**`SeguimientoHoja.kt`** — recibe cada detección en vivo (4 esquinas o `null`) y decide qué mostrar, para que el área azul no tiemble ni aparezca por un error suelto:
+- **Aparecer:** con la **primera** detección. Al principio se pedían dos detecciones seguidas parecidas, pero en el OPPO el área tardaba mucho: mientras uno acerca el celular, cada cuadro es distinto del anterior y no aparecía hasta quedar casi quieto. `DetectorBordes` ya descarta lo que no parece una hoja (área, ángulos y bordes reales), así que un error suelto es raro.
+- **Seguir:** si la nueva detección está cerca de lo que se muestra, el área avanza **la mitad** del camino (`PESO_NUEVA = 0.5`). Así el temblor de la mano se suaviza.
+- **Saltar:** si la hoja se movió mucho (alguna esquina más del 10% de la imagen, `SALTO_MAXIMO`), se espera a una segunda detección en el lugar nuevo y ahí salta. Así un cuadrilátero suelto lejos, por ejemplo un mueble, no se roba el área.
+- **Ocultar:** después de **3 fallos seguidos** (`FALLOS_PARA_OCULTAR`, unos ¾ de segundo). Un solo cuadro sin hoja no la hace parpadear.
+- Es una `class` (no un `object`) porque guarda estado: lo último mostrado, la última detección y cuántos fallos van. La pantalla crea una con `remember { SeguimientoHoja() }`. Es Kotlin puro, así que se prueba con JUnit.
 
 **`GeometriaRecorte.kt`** — las cuentas de la pantalla de recorte. Es Kotlin puro (sin Android ni Compose), así se prueba con JUnit en la PC:
 - `SIN_RECORTE`: las 4 puntas de la foto, (0,0), (1,0), (1,1) y (0,1).
@@ -553,7 +584,20 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - `setAllowedResolutionMode(PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)`: en celulares con la capacidad `BURST_CAPTURE`, Android esconde las resoluciones que no alcanzan 20 fotos por segundo en una lista aparte (`getHighResolutionOutputSizes`). CameraX solo la usa si se le pide con este modo. **Caso real:** en el Moto g22, 4080x3072 tarda 66 ms por cuadro (15 fps); sin este modo, la app tomaba fotos de 3264x2448 (8 MP).
   - Enfoque automático continuo y tocar para enfocar vienen activados por defecto.
 - `DisposableEffect` hace `bindToLifecycle` al entrar y `unbind` al salir. CameraX apaga la cámara sola si la app pasa a segundo plano.
-- `PreviewView` (vista clásica) dentro de `AndroidView`, con `FIT_CENTER` para ver la foto completa sin recortes.
+- `PreviewView` (vista clásica) dentro de `AndroidView`, con `FIT_CENTER` para ver la foto completa sin recortes. Ahora va en una caja de proporción 3:4 (`aspectRatio(3f / 4f)`) centrada: se ve igual que antes, pero la vista mide **exactamente** lo que muestra la cámara, sin franjas negras. Así una esquina en (0,5; 0,5) de la imagen cae en la mitad de la caja, y el área azul se dibuja directo encima.
+- La `PreviewView` se crea una sola vez con `remember { PreviewView(contexto) }` y `AndroidView(factory = { vistaPrevia })`, para poder pedirle cuadros desde la búsqueda de la hoja.
+- **Hoja en vivo:**
+  - **Cómo se ve la imagen:** 80 ms después de cada búsqueda (`INTERVALO_DETECCION`) se le pide a la vista previa una copia de lo que muestra (`vistaPrevia.bitmap`, que es `PreviewView.getBitmap()`). Se busca la hoja con `DetectorHojaClara.buscar(cuadro, 320)` en un hilo de fondo (`Dispatchers.Default`), y después se recicla la copia.
+    - Primero se usaba `DetectorBordes.buscar` (el del recorte, a 600 px). En el OPPO el área tardaba en aparecer y a veces marcaba otra cosa, por eso se cambió por la búsqueda de la hoja clara, mucho más rápida. Si un cuadro falla, se cuenta como "no hay hoja"; la cámara nunca se cae por eso.
+  - **Por qué así y no con `ImageAnalysis`:** `ImageAnalysis` es la forma habitual, pero agrega un **tercer flujo** a la cámara (vista previa + foto + análisis). En algunos celulares la cámara no puede mantener tres flujos con la foto en máxima resolución y baja la calidad de la foto, como pasó con el Moto g22 y los 8 MP (ver arriba). Copiar lo que ya muestra la vista previa no cambia nada de la cámara: las fotos salen exactamente igual que antes.
+  - **Cuándo busca:** dentro de `repeatOnLifecycle(RESUMED)`, o sea, solo con la app en pantalla. `LaunchedEffect(buscarHoja)` se reinicia cuando cambia `buscarHoja`: mientras se toma la foto o se importa, no busca, para no competir por el procesador. Como espera 80 ms **después** de cada búsqueda, en un celular lento simplemente busca menos veces por segundo.
+  - `SeguimientoHoja` suaviza el resultado. `hoja` guarda las últimas esquinas y `hojaVisible` dice si se muestran.
+  - **`ContornoHoja`:** un `Canvas` encima de la vista previa dibuja el cuadrilátero con relleno azul translúcido (`AzulBotonMedio` al 30%) y borde azul claro de 3 dp (`AzulBotonClaro`).
+    - Las 8 coordenadas son `Animatable`: cada nueva posición se recorre en 120 ms (`animateTo` con `LinearEasing`), así el área se desliza en vez de saltar.
+    - La primera vez que aparece, `snapTo` la pone en su lugar sin recorrido.
+    - Aparece y desaparece con un fundido (`animateFloatAsState` de la opacidad).
+  - **"Mantén la cámara fija"** aparece arriba de la vista previa, con `AnimatedVisibility`, mientras se ve el área azul.
+  - La foto se sigue tomando igual. Al tocar el disparador se guarda si el área azul se veía (`hojaEnVivo`), y el recorte busca la hoja sobre la foto real con `DetectorHojaClara.detectarParaRecorte`. Así las esquinas que propone el recorte coinciden con lo que se vio en azul.
 - Otro `DisposableEffect` pone claros los íconos de la barra de estado (fondo negro) y los restaura al salir.
 - `tomarFoto()`: `takePicture` con `OutputFileOptions` y un `OnImageSavedCallback`.
 
@@ -735,6 +779,8 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 
 **`LogicaPuraTest.kt`** — corre en la PC con JUnit (no necesita celular):
 - `ordenarEsquinas` con puntos desordenados y con una hoja girada 30°.
+- `DetectorHojaClara.elegirParaRecorte`: si los dos detectores coinciden, usa el de siempre; si no coinciden, la hoja clara; sin hoja clara, queda como antes.
+- `SeguimientoHoja`: la hoja aparece con la primera detección; se suaviza a la mitad del camino y se oculta después de 3 fallos; una detección suelta lejos se ignora y, si se repite, el área salta ahí.
 - `GeometriaRecorte`:
   - `moverLado` solo avanza de frente al lado (lo que el dedo se mueve de costado no cuenta);
   - contra el borde de la foto, el lado se detiene sin torcerse;
@@ -828,7 +874,9 @@ En Java esto sería un `ExecutorService` + `Handler(Looper.getMainLooper())` par
 | `graphicsLayer` | Escala, mueve y cambia la transparencia de lo dibujado sin volver a medir la pantalla (rápido para zoom y animaciones). Si el valor se lee **dentro** de su bloque `{ }`, un cambio solo vuelve a dibujar, sin recomponer. | `ImagenConZoom`, `LogoAnimado`, `PantallaBienvenida` |
 | `Animatable` | Un valor que se anima con `animateTo(...)`, una función `suspend`; varias llamadas seguidas forman una secuencia. | `PantallaBienvenida` |
 | `rememberInfiniteTransition` | Animación que se repite sin fin (ida y vuelta con `RepeatMode.Reverse`). | `DeslizarParaEscanear`, `CapaCreandoPdf` |
-| `AnimatedVisibility` | Mostrar u ocultar algo con animación (`fadeIn`, `fadeOut`). | `PantallaRevision` |
+| `AnimatedVisibility` | Mostrar u ocultar algo con animación (`fadeIn`, `fadeOut`). | `PantallaRevision`, `PantallaCamara` |
+| `Animatable` | Un número que se anima hacia un destino con `animateTo` o salta con `snapTo`, desde una corrutina. | `PantallaCamara` (`ContornoHoja`) |
+| `repeatOnLifecycle` | Corre un bloque solo mientras la pantalla está en cierto estado (aquí `RESUMED`) y lo cancela al salir. | `PantallaCamara` |
 
 ---
 
@@ -944,6 +992,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 ### Otras
 
 - **Detección automática:** necesita que la hoja se distinga del fondo, en brillo o en color, y ocupe al menos el 15% de la foto. Si la hoja se sale de la foto por varios lados, aparece el rectángulo por defecto y se ajusta a mano.
+- **Área azul en vivo:** busca la hoja como la mancha **clara** más grande. Una hoja blanca sobre una mesa blanca, o una hoja oscura sobre un fondo claro, no se distingue; el área no aparece, pero igual se puede tomar la foto y ajustar los puntos. Cada vuelta (copiar la vista previa, buscar y esperar 80 ms) es corta; lo más lento es copiar la vista previa, que se hace en el hilo principal. En el emulador cada búsqueda tarda segundos, porque OpenCV corre traducido; ahí no sirve para juzgar la velocidad.
 - **La sesión vive en memoria:** si Android cierra la app en segundo plano a mitad de un escaneo, las páginas no terminadas se pierden (Recorte muestra "La foto ya no está disponible").
 - **Emulador:** su cámara virtual da solo 1280x960 y OpenCV corre traducido de ARM a x86 (lento). Sirve para probar el flujo, no la calidad.
 - **Tamaño del APK (~44 MB):** OpenCV ocupa ~17 MB comprimido (dos arquitecturas).
@@ -973,7 +1022,8 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **8 puntos de ajuste** en el recorte (esquinas y lados), **Rotar** a la izquierda y a la derecha y **Sin recortar**.
 - [x] **Pantalla de filtros aparte**, con la página final en resolución real, zoom y miniaturas de los 4 filtros.
 - [ ] Deslizadores de brillo y contraste en la pantalla de filtros (opcional, como en la referencia).
-- [ ] Detección de la hoja en vivo en la cámara.
+- [x] **Detección de la hoja en vivo** en la cámara (área azul y "Mantén la cámara fija").
+- [ ] Subir la versión a 1.2 (`versionCode` 3) para Play Store.
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.

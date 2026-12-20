@@ -4,9 +4,12 @@ import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.datos.Punto
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
 import com.fabio.escanerpdf.procesamiento.DetectorBordes
+import com.fabio.escanerpdf.procesamiento.DetectorHojaClara
 import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
 import com.fabio.escanerpdf.procesamiento.Mejorado
+import com.fabio.escanerpdf.procesamiento.SeguimientoHoja
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -151,6 +154,70 @@ class LogicaPuraTest {
         assertCerca(esquinas, (1..4).fold(esquinas) { actuales, _ -> GeometriaRecorte.girar(actuales, horario = true) })
         assertEquals(GeometriaRecorte.SIN_RECORTE, GeometriaRecorte.girar(GeometriaRecorte.SIN_RECORTE, horario = true))
     }
+
+    @Test
+    fun seguimientoHoja_apareceConLaPrimeraDeteccion() {
+        val seguimiento = SeguimientoHoja()
+        val hoja = rectangulo(0.2f, 0.2f, 0.8f, 0.8f)
+
+        assertNull(seguimiento.actualizar(null))
+        assertEquals(hoja, seguimiento.actualizar(hoja))
+    }
+
+    @Test
+    fun seguimientoHoja_suavizaYSeOcultaTrasTresFallos() {
+        val seguimiento = SeguimientoHoja()
+        val hoja = rectangulo(0.2f, 0.2f, 0.8f, 0.8f)
+        seguimiento.actualizar(hoja)
+        seguimiento.actualizar(hoja)
+
+        val suavizada = seguimiento.actualizar(rectangulo(0.24f, 0.2f, 0.84f, 0.8f))!!
+        assertEquals(0.22f, suavizada[0].x, 1e-5f)
+
+        assertNotNull(seguimiento.actualizar(null))
+        assertNotNull(seguimiento.actualizar(null))
+        assertNull(seguimiento.actualizar(null))
+    }
+
+    @Test
+    fun seguimientoHoja_ignoraUnaDeteccionSueltaLejos() {
+        val seguimiento = SeguimientoHoja()
+        val hoja = rectangulo(0.2f, 0.2f, 0.8f, 0.8f)
+        val lejos = rectangulo(0.5f, 0.5f, 0.9f, 0.9f)
+        seguimiento.actualizar(hoja)
+        seguimiento.actualizar(hoja)
+
+        assertEquals(hoja, seguimiento.actualizar(lejos))
+        assertEquals(lejos, seguimiento.actualizar(lejos))
+    }
+
+    @Test
+    fun hojaClara_siLasDosCoinciden_elRecorteUsaElDetectorClasico() {
+        val clara = rectangulo(0.2f, 0.2f, 0.8f, 0.8f)
+        val clasica = rectangulo(0.21f, 0.2f, 0.8f, 0.81f)
+
+        assertEquals(clasica, DetectorHojaClara.elegirParaRecorte(clara, clasica))
+    }
+
+    @Test
+    fun hojaClara_siNoCoinciden_elRecorteUsaLaHojaClara() {
+        val clara = rectangulo(0.5f, 0.5f, 0.9f, 0.9f)
+        val clasica = rectangulo(0.1f, 0.1f, 0.9f, 0.9f)
+
+        assertEquals(clara, DetectorHojaClara.elegirParaRecorte(clara, clasica))
+        assertEquals(clara, DetectorHojaClara.elegirParaRecorte(clara, null))
+    }
+
+    @Test
+    fun hojaClara_sinHojaClara_elRecorteQuedaComoAntes() {
+        val clasica = rectangulo(0.1f, 0.1f, 0.9f, 0.9f)
+
+        assertEquals(clasica, DetectorHojaClara.elegirParaRecorte(null, clasica))
+        assertEquals(DetectorBordes.esquinasPorDefecto(), DetectorHojaClara.elegirParaRecorte(null, null))
+    }
+
+    private fun rectangulo(izquierda: Float, arriba: Float, derecha: Float, abajo: Float): List<Punto> =
+        listOf(Punto(izquierda, arriba), Punto(derecha, arriba), Punto(derecha, abajo), Punto(izquierda, abajo))
 
     private fun assertCerca(esperadas: List<Punto>, reales: List<Punto>) {
         assertEquals(esperadas.size, reales.size)

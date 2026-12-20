@@ -22,6 +22,14 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +39,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,6 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -67,20 +79,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.Carpetas
 import com.fabio.escanerpdf.datos.ImportadorFotos
+import com.fabio.escanerpdf.datos.Punto
+import com.fabio.escanerpdf.procesamiento.DetectorHojaClara
+import com.fabio.escanerpdf.procesamiento.SeguimientoHoja
 import com.fabio.escanerpdf.ui.componentes.BotonDegradado
 import com.fabio.escanerpdf.ui.componentes.BotonSuave
+import com.fabio.escanerpdf.ui.theme.AzulBotonClaro
+import com.fabio.escanerpdf.ui.theme.AzulBotonMedio
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PantallaCamara(
     cantidadPaginas: Int,
     importando: Boolean,
-    alCapturar: (File) -> Unit,
+    alCapturar: (foto: File, hojaEnVivo: Boolean) -> Unit,
     alImportar: (List<Uri>) -> Unit,
     alIrARevision: () -> Unit,
     alVolver: () -> Unit,
@@ -133,7 +156,7 @@ fun PantallaCamara(
 private fun VistaCamara(
     cantidadPaginas: Int,
     importando: Boolean,
-    alCapturar: (File) -> Unit,
+    alCapturar: (foto: File, hojaEnVivo: Boolean) -> Unit,
     alAbrirGaleria: () -> Unit,
     alIrARevision: () -> Unit,
     alVolver: () -> Unit,
@@ -141,7 +164,39 @@ private fun VistaCamara(
     val contexto = LocalContext.current
     val cicloDeVida = LocalLifecycleOwner.current
     val controlador = remember { crearControladorCamara(contexto) }
+    val vistaPrevia = remember {
+        PreviewView(contexto).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            controller = controlador
+        }
+    }
     var capturando by remember { mutableStateOf(false) }
+    val seguimiento = remember { SeguimientoHoja() }
+    var hoja by remember { mutableStateOf<List<Punto>?>(null) }
+    var hojaVisible by remember { mutableStateOf(false) }
+
+    val buscarHoja = !capturando && !importando
+    LaunchedEffect(buscarHoja) {
+        if (!buscarHoja) return@LaunchedEffect
+        cicloDeVida.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(INTERVALO_DETECCION)
+                val cuadro = vistaPrevia.bitmap ?: continue
+                val detectadas = withContext(Dispatchers.Default) {
+                    try {
+                        DetectorHojaClara.buscar(cuadro, DetectorHojaClara.LADO_EN_VIVO)
+                    } catch (e: Exception) {
+                        null
+                    } finally {
+                        cuadro.recycle()
+                    }
+                }
+                val seguidas = seguimiento.actualizar(detectadas)
+                hojaVisible = seguidas != null
+                if (seguidas != null) hoja = seguidas
+            }
+        }
+    }
 
     DisposableEffect(cicloDeVida) {
         controlador.bindToLifecycle(cicloDeVida)
@@ -158,15 +213,26 @@ private fun VistaCamara(
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).apply {
-                    scaleType = PreviewView.ScaleType.FIT_CENTER
-                    controller = controlador
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        Box(Modifier.align(Alignment.Center).aspectRatio(3f / 4f)) {
+            AndroidView(factory = { vistaPrevia }, modifier = Modifier.fillMaxSize())
+            ContornoHoja(esquinas = hoja, visible = hojaVisible, modifier = Modifier.fillMaxSize())
+            AnimatedVisibility(
+                visible = hojaVisible,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+            ) {
+                Text(
+                    "Mantén la cámara fija",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
 
         Row(
             modifier = Modifier
@@ -196,12 +262,13 @@ private fun VistaCamara(
                 habilitado = !capturando && !importando,
                 alTocar = {
                     capturando = true
+                    val hojaEnVivo = hojaVisible
                     tomarFoto(
                         contexto = contexto,
                         controlador = controlador,
                         alGuardar = { foto ->
                             capturando = false
-                            alCapturar(foto)
+                            alCapturar(foto, hojaEnVivo)
                         },
                         alFallar = { mensaje ->
                             capturando = false
@@ -228,6 +295,36 @@ private fun VistaCamara(
         if (capturando || importando) {
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
+    }
+}
+
+@Composable
+private fun ContornoHoja(esquinas: List<Punto>?, visible: Boolean, modifier: Modifier = Modifier) {
+    val opacidad by animateFloatAsState(if (visible) 1f else 0f, tween(DURACION_MOVIMIENTO), label = "opacidadHoja")
+    val posiciones = remember { List(8) { Animatable(0f) } }
+    LaunchedEffect(esquinas) {
+        val destino = esquinas ?: return@LaunchedEffect
+        val saltar = opacidad == 0f
+        destino.flatMap { listOf(it.x, it.y) }.zip(posiciones).forEach { (valor, posicion) ->
+            launch {
+                if (saltar) posicion.snapTo(valor)
+                else posicion.animateTo(valor, tween(DURACION_MOVIMIENTO, easing = LinearEasing))
+            }
+        }
+    }
+    Canvas(modifier) {
+        if (esquinas == null || opacidad == 0f) return@Canvas
+        val contorno = Path().apply {
+            moveTo(posiciones[0].value * size.width, posiciones[1].value * size.height)
+            for (i in 1 until 4) lineTo(posiciones[2 * i].value * size.width, posiciones[2 * i + 1].value * size.height)
+            close()
+        }
+        drawPath(contorno, AzulBotonMedio.copy(alpha = 0.3f * opacidad))
+        drawPath(
+            contorno,
+            AzulBotonClaro.copy(alpha = opacidad),
+            style = Stroke(width = 3.dp.toPx(), join = StrokeJoin.Round),
+        )
     }
 }
 
@@ -297,6 +394,9 @@ private fun SinPermisoCamara(
         BotonSuave(onClick = alVolver, enabled = !importando) { Text("Volver") }
     }
 }
+
+private const val INTERVALO_DETECCION = 80L
+private const val DURACION_MOVIMIENTO = 120
 
 private fun tienePermisoCamara(contexto: Context): Boolean =
     ContextCompat.checkSelfPermission(contexto, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED

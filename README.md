@@ -189,7 +189,7 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 | `compileSdk { version = release(37) }` | Versión de Android contra la que se compila (APIs disponibles). |
 | `minSdk = 24` | Android mínimo en el que se instala. |
 | `targetSdk = 36` | Versión cuyos comportamientos acepta la app (ver sección 10). |
-| `versionCode = 2`, `versionName = "1.1"` | `versionCode` es un número entero que Android compara entre APKs: no deja instalar uno con un número **menor** que el instalado, y Play Store exige subirlo en cada publicación. Subirlo en cada entrega también permite saber qué versión tiene cada celular. `versionName` es el texto que ve el usuario en *Ajustes → Apps*. La 1.1 trae los filtros Color y Gris, el B/N con núcleo oscuro y el diseño nuevo. |
+| `versionCode = 3`, `versionName = "1.2"` | `versionCode` es un número entero que Android compara entre APKs: no deja instalar uno con un número **menor** que el instalado, y Play Store exige subirlo en cada publicación. Subirlo en cada entrega también permite saber qué versión tiene cada celular. `versionName` es el texto que ve el usuario en *Ajustes → Apps*. La 1.1 trajo los filtros Color y Gris, el B/N con núcleo oscuro y el diseño nuevo. La 1.2 trae el filtro Mejorado, importar desde la galería, los 8 puntos con Rotar y Sin recortar, la pantalla de filtros con zoom y la hoja en vivo en la cámara. |
 | `ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }` | Va **dentro de `defaultConfig`**. Solo empaqueta las `.so` de procesadores ARM. |
 | `packaging { jniLibs { useLegacyPackaging = true } }` | Comprime las `.so` dentro del APK. |
 | `dependencies` | Compose, Navigation, Lifecycle/ViewModel, CameraX, ExifInterface, OpenCV y PdfBox. |
@@ -1023,7 +1023,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **Pantalla de filtros aparte**, con la página final en resolución real, zoom y miniaturas de los 4 filtros.
 - [ ] Deslizadores de brillo y contraste en la pantalla de filtros (opcional, como en la referencia).
 - [x] **Detección de la hoja en vivo** en la cámara (área azul y "Mantén la cámara fija").
-- [ ] Subir la versión a 1.2 (`versionCode` 3) para Play Store.
+- [x] **Versión 1.2** (`versionCode` 3).
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.

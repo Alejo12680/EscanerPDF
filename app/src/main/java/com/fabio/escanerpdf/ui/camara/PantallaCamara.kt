@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -54,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +71,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.Carpetas
+import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.ui.componentes.BotonDegradado
 import com.fabio.escanerpdf.ui.componentes.BotonSuave
 import java.io.File
@@ -76,7 +79,9 @@ import java.io.File
 @Composable
 fun PantallaCamara(
     cantidadPaginas: Int,
+    importando: Boolean,
     alCapturar: (File) -> Unit,
+    alImportar: (List<Uri>) -> Unit,
     alIrARevision: () -> Unit,
     alVolver: () -> Unit,
 ) {
@@ -91,6 +96,15 @@ fun PantallaCamara(
         permisoRechazado = !concedido
     }
 
+    val lanzadorGaleria = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(ImportadorFotos.MAXIMO_FOTOS)
+    ) { fotos ->
+        if (fotos.isNotEmpty()) alImportar(fotos)
+    }
+    val abrirGaleria = {
+        lanzadorGaleria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
     LaunchedEffect(Unit) {
         if (!tienePermiso) lanzadorPermiso.launch(Manifest.permission.CAMERA)
     }
@@ -99,13 +113,15 @@ fun PantallaCamara(
         onPauseOrDispose { }
     }
 
-    BackHandler { alVolver() }
+    BackHandler { if (!importando) alVolver() }
 
     if (tienePermiso) {
-        VistaCamara(cantidadPaginas, alCapturar, alIrARevision, alVolver)
+        VistaCamara(cantidadPaginas, importando, alCapturar, abrirGaleria, alIrARevision, alVolver)
     } else if (permisoRechazado) {
         SinPermisoCamara(
+            importando = importando,
             alPedirDeNuevo = { lanzadorPermiso.launch(Manifest.permission.CAMERA) },
+            alAbrirGaleria = abrirGaleria,
             alVolver = alVolver,
         )
     } else {
@@ -116,7 +132,9 @@ fun PantallaCamara(
 @Composable
 private fun VistaCamara(
     cantidadPaginas: Int,
+    importando: Boolean,
     alCapturar: (File) -> Unit,
+    alAbrirGaleria: () -> Unit,
     alIrARevision: () -> Unit,
     alVolver: () -> Unit,
 ) {
@@ -157,7 +175,7 @@ private fun VistaCamara(
                 .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = alVolver) {
+            IconButton(onClick = alVolver, enabled = !importando) {
                 Icon(painterResource(R.drawable.ic_cerrar), contentDescription = "Cerrar", tint = Color.White)
             }
             Text("Página ${cantidadPaginas + 1}", color = Color.White, style = MaterialTheme.typography.titleMedium)
@@ -171,9 +189,11 @@ private fun VistaCamara(
                 .padding(horizontal = 16.dp, vertical = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                BotonImportar(habilitado = !capturando && !importando, alTocar = alAbrirGaleria)
+            }
             BotonDisparador(
-                habilitado = !capturando,
+                habilitado = !capturando && !importando,
                 alTocar = {
                     capturando = true
                     tomarFoto(
@@ -194,6 +214,7 @@ private fun VistaCamara(
                 if (cantidadPaginas > 0) {
                     BotonDegradado(
                         onClick = alIrARevision,
+                        enabled = !importando,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Icon(painterResource(R.drawable.ic_check), contentDescription = null)
@@ -204,9 +225,25 @@ private fun VistaCamara(
             }
         }
 
-        if (capturando) {
+        if (capturando || importando) {
             CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
         }
+    }
+}
+
+@Composable
+private fun BotonImportar(habilitado: Boolean, alTocar: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = habilitado, role = Role.Button, onClick = alTocar)
+            .alpha(if (habilitado) 1f else 0.5f)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(R.drawable.ic_galeria), contentDescription = null, Modifier.size(28.dp), tint = Color.White)
+        Spacer(Modifier.height(2.dp))
+        Text("Importar", color = Color.White, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -224,7 +261,12 @@ private fun BotonDisparador(habilitado: Boolean, alTocar: () -> Unit, modifier: 
 }
 
 @Composable
-private fun SinPermisoCamara(alPedirDeNuevo: () -> Unit, alVolver: () -> Unit) {
+private fun SinPermisoCamara(
+    importando: Boolean,
+    alPedirDeNuevo: () -> Unit,
+    alAbrirGaleria: () -> Unit,
+    alVolver: () -> Unit,
+) {
     val contexto = LocalContext.current
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -235,7 +277,7 @@ private fun SinPermisoCamara(alPedirDeNuevo: () -> Unit, alVolver: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             "Para escanear documentos, EscanerPDF necesita permiso para usar la cámara. " +
-                "Las fotos nunca salen de tu celular.",
+                "Las fotos nunca salen de tu celular. También puedes importar fotos de tu galería.",
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))
@@ -246,7 +288,13 @@ private fun SinPermisoCamara(alPedirDeNuevo: () -> Unit, alVolver: () -> Unit) {
             contexto.startActivity(intent)
         }) { Text("Abrir ajustes") }
         Spacer(Modifier.height(8.dp))
-        BotonSuave(onClick = alVolver) { Text("Volver") }
+        BotonSuave(onClick = alAbrirGaleria, enabled = !importando) {
+            Icon(painterResource(R.drawable.ic_galeria), contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text("Importar de la galería")
+        }
+        Spacer(Modifier.height(8.dp))
+        BotonSuave(onClick = alVolver, enabled = !importando) { Text("Volver") }
     }
 }
 

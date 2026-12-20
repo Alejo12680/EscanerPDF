@@ -74,9 +74,13 @@ fun NavegacionApp() {
         composable(Rutas.CAMARA) {
             PantallaCamara(
                 cantidadPaginas = escaner.paginas.size,
+                importando = escaner.ocupado,
                 alCapturar = { foto ->
                     escaner.cargarFoto(foto)
                     navController.navigate(Rutas.RECORTE)
+                },
+                alImportar = { fotos ->
+                    escaner.importarFotos(fotos) { navController.navigate(Rutas.RECORTE) }
                 },
                 alIrARevision = { irARevision() },
                 alVolver = {

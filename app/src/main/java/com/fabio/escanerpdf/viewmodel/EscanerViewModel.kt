@@ -3,6 +3,7 @@ package com.fabio.escanerpdf.viewmodel
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -10,9 +11,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fabio.escanerpdf.datos.AvanceImportacion
 import com.fabio.escanerpdf.datos.Carpetas
 import com.fabio.escanerpdf.datos.EstadoCreacionPdf
 import com.fabio.escanerpdf.datos.Filtro
+import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.datos.PaginaEscaneada
 import com.fabio.escanerpdf.datos.Punto
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
@@ -27,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,10 +46,13 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     private var fotoActual: File? = null
     private var vistaPreviaOriginal: Bitmap? = null
+    private val fotosImportadas = ArrayDeque<File>()
 
     var vistaPrevia by mutableStateOf<Bitmap?>(null)
         private set
     var esquinas by mutableStateOf(DetectorBordes.esquinasPorDefecto())
+        private set
+    var importacion by mutableStateOf<AvanceImportacion?>(null)
         private set
 
     var filtro by mutableStateOf(Filtro.MEJORADO)
@@ -77,6 +84,7 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     fun descartarDocumento() {
         paginas.clear()
+        cancelarImportacion()
         fotoActual = null
         vistaPreviaOriginal = null
         vistaPrevia = null
@@ -85,19 +93,72 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     }
 
     fun cargarFoto(foto: File) {
+        cancelarImportacion()
+        ejecutar("No se pudo abrir la foto") { mostrarFoto(foto) }
+    }
+
+    fun importarFotos(uris: List<Uri>, alListo: () -> Unit) {
+        if (uris.isEmpty()) return
+        cancelarImportacion()
+        ejecutar("No se pudieron importar las fotos") {
+            val marca = System.currentTimeMillis()
+            val archivos = withContext(Dispatchers.IO) {
+                uris.mapIndexedNotNull { indice, uri ->
+                    val destino = File(Carpetas.capturas(contexto), "importada_${marca}_$indice.jpg")
+                    try {
+                        ImportadorFotos.importar(contexto, uri, destino)
+                        destino
+                    } catch (e: IOException) {
+                        destino.delete()
+                        null
+                    }
+                }
+            }
+            val fallidas = uris.size - archivos.size
+            if (archivos.isEmpty()) {
+                mensajeError = if (uris.size == 1) "No se pudo abrir la foto elegida" else "No se pudo abrir ninguna de las fotos elegidas"
+                return@ejecutar
+            }
+            if (fallidas > 0) {
+                mensajeError = if (fallidas == 1) "1 foto no se pudo abrir y se omitió" else "$fallidas fotos no se pudieron abrir y se omitieron"
+            }
+            fotosImportadas.addAll(archivos.drop(1))
+            importacion = AvanceImportacion(actual = 1, total = archivos.size)
+            alListo()
+            mostrarFoto(archivos.first())
+        }
+    }
+
+    fun omitirFoto(alTerminar: () -> Unit) {
+        descartarFotoActual()
+        val siguiente = fotosImportadas.removeFirstOrNull()
+        if (siguiente == null) {
+            importacion = null
+            alTerminar()
+            return
+        }
+        importacion = importacion?.let { it.copy(actual = it.actual + 1) }
+        ejecutar("No se pudo abrir la foto") { mostrarFoto(siguiente) }
+    }
+
+    private suspend fun mostrarFoto(foto: File) {
         fotoActual = foto
         vistaPreviaOriginal = null
         vistaPrevia = null
-        ejecutar("No se pudo abrir la foto") {
-            val (original, detectadas) = withContext(Dispatchers.Default) {
-                val imagen = CargadorImagen.cargarReducida(foto, LADO_VISTA_PREVIA)
-                imagen to DetectorBordes.detectar(imagen)
-            }
-            if (fotoActual != foto) return@ejecutar
-            vistaPreviaOriginal = original
-            esquinas = detectadas
-            mostrarConFiltro(original, filtro)
+        val (original, detectadas) = withContext(Dispatchers.Default) {
+            val imagen = CargadorImagen.cargarReducida(foto, LADO_VISTA_PREVIA)
+            imagen to DetectorBordes.detectar(imagen)
         }
+        if (fotoActual != foto) return
+        vistaPreviaOriginal = original
+        esquinas = detectadas
+        mostrarConFiltro(original, filtro)
+    }
+
+    private fun cancelarImportacion() {
+        fotosImportadas.forEach { it.delete() }
+        fotosImportadas.clear()
+        importacion = null
     }
 
     fun moverEsquina(indice: Int, punto: Punto) {
@@ -117,6 +178,11 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     }
 
     fun descartarFoto() {
+        cancelarImportacion()
+        descartarFotoActual()
+    }
+
+    private fun descartarFotoActual() {
         fotoActual?.delete()
         fotoActual = null
     }
@@ -133,7 +199,14 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
             paginas.add(pagina)
             foto.delete()
             fotoActual = null
-            alTerminar()
+            val siguiente = fotosImportadas.removeFirstOrNull()
+            if (siguiente == null) {
+                importacion = null
+                alTerminar()
+            } else {
+                importacion = importacion?.let { it.copy(actual = it.actual + 1) }
+                mostrarFoto(siguiente)
+            }
         }
     }
 

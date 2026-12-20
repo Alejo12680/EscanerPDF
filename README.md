@@ -41,8 +41,8 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 0. **Bienvenida:** al abrir la app aparece el logo sobre un fondo azulado, con una animación corta (la línea roja "escanea" la hoja). Después pasa sola a Inicio.
 
 1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Abajo, la barra **"Desliza para escanear"** abre la cámara. Cada uno tiene **Abrir**, **Compartir**, **Descargas** (copiar a la carpeta pública) y **Borrar**. Arriba, **Cerrar** cierra la app por completo.
-2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta.
-3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las arrastra si hace falta (con lupa). Debajo de la foto se elige el filtro: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) o **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes.
+2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
+3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las arrastra si hace falta (con lupa). Debajo de la foto se elige el filtro: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) o **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. Con fotos importadas, el título dice "Foto 2 de 3", el botón **Siguiente** pasa a la próxima y **Omitir** la salta; en la última vuelven "Otra página" y "Listo".
 4. **Revisión:** miniaturas de las páginas (tocar una la abre en pantalla completa con zoom), borrar páginas, agregar más y nombre del documento.
 5. **Crear PDF:** una pantalla de espera con el logo animado ("Creando tu PDF…" y luego "¡PDF listo!") cubre el cambio mientras se arma el PDF. Se guarda en la carpeta privada y se vuelve a Inicio con el PDF nuevo resaltado.
 
@@ -92,7 +92,8 @@ app/src/main/
     ├── datos/
     │   ├── Modelos.kt                 Punto, Filtro, EstadoCreacionPdf, PaginaEscaneada, DocumentoPdf
     │   ├── Carpetas.kt                Carpetas privadas de la app
-    │   └── RepositorioDocumentos.kt   Listar, nombrar, borrar, compartir y copiar PDFs
+    │   ├── RepositorioDocumentos.kt   Listar, nombrar, borrar, compartir y copiar PDFs
+    │   └── ImportadorFotos.kt         Copia las fotos elegidas de la galería a la carpeta privada
     ├── procesamiento/
     │   ├── OpenCv.kt                  Carga la librería nativa una sola vez
     │   ├── CargadorImagen.kt          Lee fotos reducidas y derechas (EXIF)
@@ -137,6 +138,7 @@ Seguir este recorrido con el código abierto es la mejor forma de entender la ap
 2. **Permiso.** `PantallaCamara` revisa el permiso de cámara; si falta, lo pide con `rememberLauncherForActivityResult`.
 3. **Captura.** `tomarFoto()` le pide a CameraX que guarde un JPEG en `cache/capturas/foto_<hora>.jpg`, siempre en vertical. Según el celular, el giro se aplica de dos formas: algunos guardan la foto "acostada" y anotan en el EXIF cuántos grados hay que girarla; otros (como el Moto g22) ya giran los píxeles y dejan el EXIF en 0. La app funciona con ambos porque siempre lee el EXIF.
 4. **Cámara → Recorte.** `alCapturar(foto)` llama a `escaner.cargarFoto(foto)` y navega a `recorte`.
+   - **O importar:** "Importar" abre el selector de fotos. `escaner.importarFotos(fotos)` copia cada una a `cache/capturas/importada_<hora>_<n>.jpg` con `ImportadorFotos`, navega a `recorte` y carga la primera; las demás esperan en una cola. Desde ahí siguen el mismo camino que una foto de la cámara.
 5. **Vista previa y detección** (`EscanerViewModel.cargarFoto`, en un hilo de fondo):
    - `CargadorImagen.cargarReducida(foto, 1600)` → Bitmap pequeño (lado mayor entre 1600 y 3200 px) ya girado según el EXIF.
    - `DetectorBordes.detectar(bitmap)` → 4 esquinas **normalizadas** (0..1).
@@ -210,15 +212,26 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
   - En el código los nombres siguen siendo `GRIS` y `BLANCO_NEGRO` porque describen lo que hace cada filtro; lo que ve el usuario es la `etiqueta`. Cambiar una etiqueta no obliga a tocar el resto del código.
 - `EstadoCreacionPdf`: `ESPERANDO`, `CREANDO` o `LISTO`. Decide si se ve la capa de espera de Crear PDF y qué dice.
 - `PaginaEscaneada`: archivo JPEG + `ancho` y `alto` (el PDF los necesita para declarar la imagen) + `enEscalaDeGrises` (si el JPEG tiene 1 canal) + `miniatura`.
+- `AvanceImportacion(actual, total)`: en qué foto importada va el recorte ("Foto 2 de 3"); `quedanMas` dice si falta alguna.
 - `DocumentoPdf`: archivo + nombre, fecha y tamaño **leídos una vez** al listar (si se leyeran del disco en cada redibujo de Compose, la lista sería lenta).
 
 **`Carpetas.kt`** — rutas privadas (no necesitan permisos ni las ven otras apps):
 
 | Carpeta | Contenido |
 |---|---|
-| `cache/capturas` | Fotos recién tomadas; se borran al procesarlas. |
+| `cache/capturas` | Fotos recién tomadas o importadas; se borran al procesarlas, al omitirlas o al cancelar. |
 | `files/sesion` | Páginas ya procesadas del documento en curso. |
 | `files/pdfs` | PDFs terminados (la única carpeta compartible). |
+
+**`ImportadorFotos.kt`** — trae una foto de la galería a la carpeta privada:
+- El selector de fotos entrega una `Uri` (una dirección `content://`, no un archivo). `contentResolver.openInputStream(uri)` la abre para leerla; con eso basta y **no se necesita ningún permiso**.
+- **JPEG de hasta 16 MP:** se copia **byte por byte**. No pierde calidad y conserva su EXIF, así que el giro se respeta igual que con la cámara.
+- **Todo lo demás** (HEIC de algunos Samsung, PNG, WebP, o fotos de más de 16 MP como las de 50 o 108 MP) se decodifica, se endereza y se guarda como JPEG de calidad 95:
+  - Android 9 en adelante: `ImageDecoder`, que lee HEIC y **aplica solo** el giro del EXIF. `setTargetSampleSize` lo reduce al decodificar.
+  - Android 7 y 8: `BitmapFactory` con `inSampleSize` y el giro del EXIF aplicado a mano con una `Matrix` (en esas versiones no hay fotos HEIC).
+  - `muestreoPara(ancho, alto, 16 MP)` busca la reducción más chica (1, 2, 4…) que deja la foto en 16 MP o menos. Una de 50 MP queda en ~12,5 MP y una de 108 MP en ~6,8 MP. Así ningún celular, ni siquiera el Moto g22, se queda sin memoria al enderezar la página.
+  - Si la imagen tiene transparencia (una captura PNG, por ejemplo), se pinta sobre **blanco**: en JPEG lo transparente saldría negro.
+- Si una foto no se puede leer, se omite y se avisa cuántas fallaron.
 
 **`RepositorioDocumentos.kt`**
 - `listar()`: PDFs de `files/pdfs`, del más nuevo al más viejo.
@@ -385,10 +398,20 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | `ocupado` | `true` mientras corre una tarea; la UI desactiva botones y muestra un indicador de carga. |
 | `mensajeError` | Se muestra como Toast desde `NavegacionApp`. |
 | `pdfRecienCreado` | Para resaltar el PDF en Inicio. |
+| `importacion` | `AvanceImportacion` mientras se recortan fotos importadas; `null` con fotos de la cámara. |
 | `estadoPdf` | `ESPERANDO`, `CREANDO` o `LISTO`. Vuelve a `ESPERANDO` si falla la creación o al empezar un documento nuevo (`nuevoDocumento`). Se queda en `LISTO` al navegar a Inicio, para que la capa siga visible mientras Revisión se desvanece. |
 
 - Las propiedades usan `by mutableStateOf(...)` con `private set`: las pantallas las leen, pero solo el ViewModel las cambia.
 - `ejecutar(mensaje, trabajo)`: lanza una corrutina en `viewModelScope`, marca `ocupado` y convierte errores en `mensajeError`. Deja pasar `CancellationException`, porque la cancelación no es un error, y atrapa `OutOfMemoryError` con un mensaje claro.
+- **Importar** (`importarFotos`):
+  1. En un hilo de E/S copia todas las fotos con `ImportadorFotos`. Las que fallan se cuentan y se avisa en un Toast.
+  2. Guarda las demás en una cola privada (`fotosImportadas`, una `ArrayDeque`).
+  3. Llama a `alListo()` (navega al recorte) y carga la primera con `mostrarFoto`.
+  - Todo pasa dentro del mismo `ejecutar`, así `ocupado` sigue en `true` hasta que la primera foto está lista y el recorte muestra el indicador de carga, no "La foto ya no está disponible".
+- `aceptarPagina` guarda la página y, si queda alguna foto en la cola, carga la siguiente en vez de navegar. Solo cuando la cola está vacía llama a `alTerminar()` (volver a la cámara o ir a Revisión).
+- `omitirFoto` borra la foto actual y pasa a la siguiente; si no queda ninguna, vuelve a la cámara.
+- `descartarFoto` (Repetir o "atrás" en el recorte) y `cargarFoto` (foto nueva de la cámara) **cancelan** la importación: borran las fotos que esperaban en la cola.
+- `mostrarFoto(foto)` es una función `suspend` con lo que antes hacía `cargarFoto` por dentro (reducir, detectar bordes, aplicar el filtro). La usan la cámara, la importación, Siguiente y Omitir.
 - `cargarFoto` revisa al terminar si el usuario ya descartó esa foto; si es así, ignora el resultado. Guarda la foto reducida sin filtro en `vistaPreviaOriginal`.
 - `elegirFiltro(nuevo)` vuelve a calcular la vista previa desde `vistaPreviaOriginal` (`mostrarConFiltro`). Si mientras tanto el usuario cambió otra vez de filtro o de foto, el resultado viejo se ignora.
 - `cargarParaVer(pagina)`: función `suspend` que carga la página a ~1500-3000 px para el visor con zoom (en un hilo de E/S).
@@ -407,6 +430,8 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Termina la bienvenida | `navigate(inicio) { popUpTo(bienvenida) { inclusive = true } }` → `inicio` (la bienvenida sale de la pila: "atrás" en Inicio cierra la app y no vuelve a la animación) |
 | Escanear | `inicio, camara` |
 | Tomar foto | `inicio, camara, recorte` |
+| Importar | igual: `inicio, camara, recorte`. Se navega **después** de copiar las fotos, desde el `alListo` que recibe `importarFotos`. Mientras se copian, la cámara desactiva sus botones y "atrás" (`importando = escaner.ocupado`). |
+| Siguiente / Omitir (fotos importadas) | se queda en `recorte` y carga la siguiente foto |
 | Repetir / Otra página | `popBackStack()` → `inicio, camara` |
 | Listo (`irARevision`) | `navigate(revision) { popUpTo(inicio) }` → `inicio, revision` |
 | Agregar desde Revisión | `inicio, revision, camara` |
@@ -463,7 +488,11 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - `compartirPdf`: `ACTION_SEND` con `EXTRA_STREAM`, `EXTRA_SUBJECT` (asunto en Gmail) y `ClipData` (hace llegar el permiso a la app elegida y muestra la vista previa del archivo en Android 10+), dentro de `Intent.createChooser`.
 
 **`camara/PantallaCamara.kt`**
-- Permiso: `LaunchedEffect` lo pide al entrar; `LifecycleResumeEffect` lo revisa otra vez al volver de Ajustes; si fue rechazado, se muestran "Dar permiso", "Abrir ajustes" y "Volver".
+- Permiso: `LaunchedEffect` lo pide al entrar; `LifecycleResumeEffect` lo revisa otra vez al volver de Ajustes; si fue rechazado, se muestran "Dar permiso", "Abrir ajustes", **"Importar de la galería"** y "Volver". Así, quien no quiera dar permiso de cámara igual puede escanear fotos que ya tiene.
+- **Importar:** `rememberLauncherForActivityResult(PickMultipleVisualMedia(20))` abre el **selector de fotos del sistema** con `PickVisualMediaRequest(ImageOnly)` (solo imágenes, sin videos).
+  - El selector muestra "EscanerPDF solo tendrá acceso a las fotos que elijas": la app nunca ve la galería completa y no pide `READ_MEDIA_IMAGES`, así que no cambia nada en los permisos ni en el formulario de Play Store.
+  - En celulares sin el selector nuevo, AndroidX usa automáticamente el selector de documentos de siempre.
+  - El botón (`BotonImportar`) va a la izquierda del disparador, en la fila de tres espacios iguales: Importar | disparador | Listo (n).
 - `crearControladorCamara()` configura `LifecycleCameraController`:
   - Cámara trasera, solo `IMAGE_CAPTURE`.
   - `isAutoRotationEnabled = false`: la foto siempre sale vertical como la pantalla. Con la rotación automática (activada por defecto), el celular acostado sobre la hoja producía fotos de lado.
@@ -478,6 +507,10 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 
 **`recorte/PantallaRecorte.kt`**
 - Tres estados: imagen cargada (editor), cargando (indicador de carga) y "La foto ya no está disponible" (falló la carga o Android cerró la app en segundo plano).
+- **Con fotos importadas** (`escaner.importacion != null`):
+  - El título dice "Foto n de N".
+  - "Repetir" se cambia por **Omitir** (no tiene sentido "repetir" una foto de la galería).
+  - Si quedan más fotos, en vez de "Otra página" y "Listo" hay un solo botón, **Siguiente**; `return@Row` sale del bloque de la fila antes de dibujar los otros dos.
 - `BackHandler` ignora "atrás" mientras se procesa, para no perder la página.
 - Fila de `FilterChip` (Color, Escala, Fax, Mejorado) entre la foto y los botones; se desactivan mientras se procesa.
 
@@ -617,6 +650,8 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | `ic_check` | check |
 | `ic_atras` | arrow_back |
 | `ic_cerrar` | close |
+| `ic_galeria` | photo_library (contorno), botón Importar |
+| `ic_siguiente` | arrow_forward, botón Siguiente (`autoMirrored`: se voltea en idiomas de derecha a izquierda) |
 | `ic_repetir` | refresh |
 | `ic_pdf` | picture_as_pdf |
 
@@ -630,6 +665,7 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 **`LogicaPuraTest.kt`** — corre en la PC con JUnit (no necesita celular):
 - `ordenarEsquinas` con puntos desordenados y con una hoja girada 30°.
 - `Mejorado.calcularCurva`: el papel queda blanco, lo más oscuro queda negro, los grises quedan en medio y la curva nunca baja; y una página sin texto no rompe el cálculo.
+- `ImportadorFotos.muestreoPara`: una foto de 12 o 16 MP no se reduce; una de 50 MP se reduce a la mitad y una de 108 MP a la cuarta parte.
 - `limpiarNombre` con caracteres prohibidos, con nombre vacío, con caracteres invisibles o de control y con puntos al inicio.
 
 ---
@@ -760,12 +796,12 @@ La app maneja fotos de documentos de estudiantes (tareas, carnés, notas), así 
 | Tema | Cómo está |
 |---|---|
 | **Internet** | La app no tiene el permiso `INTERNET` (`tools:node="remove"` lo borra aunque una librería lo pida). Android no le deja abrir ninguna conexión: nada sale del celular por la app. |
-| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargas". Sin ubicación, contactos, micrófono ni archivos del usuario. |
+| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargas". Sin ubicación, contactos, micrófono ni archivos del usuario. **Importar** usa el selector de fotos del sistema: la app solo recibe las fotos que el estudiante elige, sin permiso de galería. |
 | **Dónde quedan los archivos** | En la carpeta privada de la app (`files/` y `cache/`): otras apps no pueden leerla. |
 | **Compartir y Abrir** | El `FileProvider` solo expone `files/pdfs/`, nunca las fotos. Cada vez da permiso de **solo lectura** de **un** PDF a la app que el usuario elige (`FLAG_GRANT_READ_URI_PERMISSION`), y no está exportado (`exported="false"`): ninguna app puede pedirle archivos por su cuenta. |
 | **Datos ocultos en el PDF** | Revisado en un PDF real del OPPO: sin autor, sin fechas, sin programa creador, sin archivos adjuntos ni JavaScript. La foto de adentro **no tiene EXIF**: ni ubicación GPS ni modelo del celular (OpenCV guarda un JPEG limpio). La cámara tampoco guarda la ubicación (no se usa `setLocation`). |
 | **Copia de seguridad** | Apagada hacia Google Drive. La portada promete "tus documentos se quedan en tu celular, sin internet", y la copia automática de Android los habría subido a la nube. Solo se copian los PDFs al pasar los datos a un celular nuevo. |
-| **Fotos olvidadas** | Las fotos y páginas a medio escanear se borran al empezar otro documento y al abrir la app. |
+| **Fotos olvidadas** | Las fotos y páginas a medio escanear se borran al empezar otro documento y al abrir la app. Las fotos importadas son copias en `cache/capturas` que se borran al procesarlas, omitirlas o cancelar; la foto original de la galería no se toca. Su EXIF (que puede traer la ubicación GPS) no llega al PDF, porque la página se guarda con OpenCV, sin EXIF. |
 | **Nombres de archivo** | `limpiarNombre` impide salir de la carpeta (`/`), disfrazar la extensión con caracteres invisibles y crear archivos ocultos. |
 | **Pantallas expuestas** | En la versión de Play Store (release) solo `MainActivity` está exportada (tiene que estarlo para abrirse desde el ícono) y no lee datos de quien la abre. Las pantallas de prueba de Compose (`PreviewActivity`) solo existen en la versión debug (`debugImplementation`). |
 | **Registros (logs)** | La app no escribe nada en el registro del sistema, así que no filtra nombres de documentos. |
@@ -847,7 +883,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **Papel reciclado, sombras y poca luz** (OPPO A60): umbral según el ruido, núcleo oscuro y detección de bordes por regiones.
 - [x] **Filtros Color y Gris de vuelta**, en resolución completa e interpolación cúbica.
 - [x] **Filtro Mejorado** (corrige la luz sin borrar el texto gris), por defecto. Nombres nuevos: Color, Escala, Fax y Mejorado.
-- [ ] Importar fotos desde la galería.
+- [x] **Importar fotos desde la galería** (hasta 20, sin permisos; HEIC, PNG y fotos enormes incluidas).
 - [ ] 8 puntos de ajuste en el recorte, rotar y "Sin recortar".
 - [ ] Pantalla de filtros aparte, con zoom.
 - [ ] Detección de la hoja en vivo en la cámara.

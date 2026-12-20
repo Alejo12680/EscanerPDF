@@ -45,28 +45,33 @@ fun PantallaRecorte(
 ) {
     val ocupado = escaner.ocupado
     val imagen = escaner.vistaPrevia
+    val importacion = escaner.importacion
 
     BackHandler { if (!ocupado) alRepetir() }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajusta los bordes") },
+                title = {
+                    Text(if (importacion != null) "Foto ${importacion.actual} de ${importacion.total}" else "Ajusta los bordes")
+                },
                 navigationIcon = {
                     IconButton(onClick = alRepetir, enabled = !ocupado) {
                         Icon(painterResource(R.drawable.ic_atras), contentDescription = "Volver a la cámara")
                     }
                 },
                 actions = {
+                    val esImportada = importacion != null
                     BotonSuave(
-                        onClick = alRepetir,
+                        onClick = { if (esImportada) escaner.omitirFoto(alTerminar = alOtraPagina) else alRepetir() },
                         enabled = !ocupado,
                         modifier = Modifier.padding(end = 12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
-                        Icon(painterResource(R.drawable.ic_repetir), contentDescription = null, Modifier.size(18.dp))
+                        val icono = if (esImportada) R.drawable.ic_cerrar else R.drawable.ic_repetir
+                        Icon(painterResource(icono), contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Repetir")
+                        Text(if (esImportada) "Omitir" else "Repetir")
                     }
                 },
             )
@@ -114,6 +119,18 @@ fun PantallaRecorte(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val puedeAceptar = !ocupado && imagen != null
+                if (importacion?.quedanMas == true) {
+                    BotonDegradado(
+                        onClick = { escaner.aceptarPagina(alTerminar = alOtraPagina) },
+                        enabled = puedeAceptar,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Siguiente")
+                        Spacer(Modifier.width(4.dp))
+                        Icon(painterResource(R.drawable.ic_siguiente), contentDescription = null)
+                    }
+                    return@Row
+                }
                 BotonSuave(
                     onClick = { escaner.aceptarPagina(alTerminar = alOtraPagina) },
                     enabled = puedeAceptar,

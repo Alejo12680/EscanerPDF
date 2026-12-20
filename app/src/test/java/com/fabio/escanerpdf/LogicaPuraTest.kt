@@ -1,5 +1,6 @@
 package com.fabio.escanerpdf
 
+import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.datos.Punto
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
 import com.fabio.escanerpdf.procesamiento.DetectorBordes
@@ -58,6 +59,14 @@ class LogicaPuraTest {
 
         assertEquals(255, curva[200])
         assertTrue(curva.zipWithNext().all { (antes, despues) -> antes <= despues })
+    }
+
+    @Test
+    fun muestreoImportar_soloReduceLasFotosMuyGrandes() {
+        assertEquals(1, ImportadorFotos.muestreoPara(4000, 3000, 16_000_000))
+        assertEquals(1, ImportadorFotos.muestreoPara(4608, 3456, 16_000_000))
+        assertEquals(2, ImportadorFotos.muestreoPara(8160, 6120, 16_000_000))
+        assertEquals(4, ImportadorFotos.muestreoPara(12000, 9000, 16_000_000))
     }
 
     @Test

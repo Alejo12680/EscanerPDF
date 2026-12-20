@@ -12,6 +12,10 @@ enum class Filtro(val etiqueta: String) {
     MEJORADO("Mejorado"),
 }
 
+data class AvanceImportacion(val actual: Int, val total: Int) {
+    val quedanMas: Boolean get() = actual < total
+}
+
 enum class EstadoCreacionPdf {
     ESPERANDO,
     CREANDO,

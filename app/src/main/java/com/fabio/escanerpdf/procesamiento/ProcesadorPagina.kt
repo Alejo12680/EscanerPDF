@@ -34,16 +34,16 @@ object ProcesadorPagina {
         original = girar(original, CargadorImagen.rotacionExif(foto))
 
         val enderezada = Mat()
-        var blancoYNegro: Mat? = null
+        var conFiltro: Mat? = null
         try {
             val interpolacion = if (filtro == Filtro.BLANCO_NEGRO) Imgproc.INTER_LINEAR else Imgproc.INTER_CUBIC
             enderezar(original, esquinas, enderezada, interpolacion)
             original.release()
 
-            val pagina = if (filtro == Filtro.BLANCO_NEGRO) {
-                BlancoYNegro.aplicar(enderezada).also { blancoYNegro = it }
-            } else {
-                enderezada
+            val pagina = when (filtro) {
+                Filtro.BLANCO_NEGRO -> BlancoYNegro.aplicar(enderezada).also { conFiltro = it }
+                Filtro.MEJORADO -> Mejorado.aplicar(enderezada).also { conFiltro = it }
+                else -> enderezada
             }
             val calidad = if (filtro == Filtro.BLANCO_NEGRO) CALIDAD_BLANCO_NEGRO else CALIDAD_FOTO
             val guardado = Imgcodecs.imwrite(
@@ -63,7 +63,7 @@ object ProcesadorPagina {
         } finally {
             original.release()
             enderezada.release()
-            blancoYNegro?.release()
+            conFiltro?.release()
         }
     }
 

@@ -42,7 +42,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 
 1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Abajo, la barra **"Desliza para escanear"** abre la cámara. Cada uno tiene **Abrir**, **Compartir**, **Descargas** (copiar a la carpeta pública) y **Borrar**. Arriba, **Cerrar** cierra la app por completo.
 2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta.
-3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las arrastra si hace falta (con lupa). Debajo de la foto se elige el filtro: **Color**, **Gris** o **B/N** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes.
+3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las arrastra si hace falta (con lupa). Debajo de la foto se elige el filtro: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) o **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes.
 4. **Revisión:** miniaturas de las páginas (tocar una la abre en pantalla completa con zoom), borrar páginas, agregar más y nombre del documento.
 5. **Crear PDF:** una pantalla de espera con el logo animado ("Creando tu PDF…" y luego "¡PDF listo!") cubre el cambio mientras se arma el PDF. Se guarda en la carpeta privada y se vuelve a Inicio con el PDF nuevo resaltado.
 
@@ -57,7 +57,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 | **CameraX con ~12 MP** | Suficiente nitidez para texto sin archivos gigantes. Se pide 4000x3000; si el celular no la tiene, usa la más cercana por encima (p. ej. 4032x3024) y si no hay, por debajo. |
 | **OpenCV detecta en pequeño, endereza en grande** | Detectar bordes en 600 px es rápido y basta (el usuario puede corregir). El enderezado se hace sobre la foto original completa para no perder nitidez. |
 | **OpenCV 4.12.0** | Desde la 4.12.0 sus librerías nativas están alineadas a páginas de 16 KB. Con la 4.10.0, un celular con Android 15 y páginas de 16 KB no podría cargar OpenCV, y Android 16 la correría en "modo compatibilidad". |
-| **PdfBox-Android con JPEG incrustado tal cual** (calidad 95 en B/N, 90 en Color y Gris) | El JPEG se mete en el PDF sin descomprimir ni recomprimir (filtro `DCTDecode`): no se pierde calidad y el PDF pesa casi lo mismo que las fotos. Ideal para WhatsApp. |
+| **PdfBox-Android con JPEG incrustado tal cual** (calidad 95 en Fax, 90 en Color, Escala y Mejorado) | El JPEG se mete en el PDF sin descomprimir ni recomprimir (filtro `DCTDecode`): no se pierde calidad y el PDF pesa casi lo mismo que las fotos. Ideal para WhatsApp. |
 | **El PDF se guarda primero en la carpeta privada** | No hace falta ningún permiso. Solo cuando el usuario toca "Descargas" se copia a `Download/EscanerPDF`. |
 | **FileProvider para Abrir y Compartir** | Android prohíbe pasar rutas `file://` a otras apps. El FileProvider entrega una URI `content://` con permiso temporal de lectura. |
 | **MVVM** | Las pantallas (Compose) solo dibujan; el estado vive en los ViewModel; el trabajo pesado está en `procesamiento/` y los archivos en `datos/`. |
@@ -67,7 +67,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 | **`compileSdk 37`** | `androidx.core` 1.19 y `material3` 1.5 exigen compilar contra Android 37. Se usa 37.0 (no 37.1) porque es lo máximo que soporta AGP 9.1.1. |
 | **`targetSdk 36`** | Ver [sección 10](#targetsdk-36). Coincide con Android 16, el más nuevo de los celulares objetivo. |
 | **Orientación vertical fija, también en la foto** | La app y la foto siempre son verticales, igual que la pantalla. La rotación automática de CameraX está **desactivada**: con el celular acostado sobre la hoja (mirando hacia abajo), el sensor de gravedad no sabe dónde es "arriba" y la foto salía de lado. |
-| **B/N por defecto, con Color y Gris opcionales** | B/N es lo que más usan los estudiantes para apuntes y fotocopias: texto nítido y archivos livianos (~0,3 MB por página). Color sirve para documentos con sellos, firmas en azul o dibujos, y Gris para fotos o sombreados; los dos guardan la hoja tal como se ve, pero pesan más (~1 MB por página). Se quitaron en una versión anterior y volvieron a pedido de los usuarios. |
+| **Mejorado por defecto, con Color, Escala y Fax opcionales** | Mejorado corrige la luz (papel blanco parejo, sin sombras) pero **no** obliga a cada punto a ser blanco o negro, así que el texto impreso en gris (formularios, sellos, registros civiles) se conserva. Fax (el antiguo B/N) da blanco y negro puro: es el más liviano y limpia el grano del papel reciclado, pero puede borrar texto gris. Color sirve para sellos, firmas en azul o dibujos, y Escala para fotos o sombreados; los dos guardan la hoja tal como se ve. Los nombres los eligió el usuario: Escala era "Gris" y Fax era "B/N". |
 | **`largeHeap`** | Margen extra de memoria para fotos de 12 MP en celulares básicos. |
 
 ---
@@ -97,8 +97,10 @@ app/src/main/
     │   ├── OpenCv.kt                  Carga la librería nativa una sola vez
     │   ├── CargadorImagen.kt          Lee fotos reducidas y derechas (EXIF)
     │   ├── DetectorBordes.kt          Encuentra las 4 esquinas de la hoja
-    │   ├── BlancoYNegro.kt            Convierte la página a blanco y negro
-    │   ├── Filtros.kt                 Vista previa de Color, Gris y B/N
+    │   ├── BlancoYNegro.kt            Filtro Fax: blanco y negro puro
+    │   ├── Iluminacion.kt             Corrige la luz de la página (compartido por Fax y Mejorado)
+    │   ├── Mejorado.kt                Filtro Mejorado: papel blanco y texto gris conservado
+    │   ├── Filtros.kt                 Vista previa de Color, Escala, Fax y Mejorado
     │   ├── ProcesadorPagina.kt        Endereza en resolución completa y guarda JPEG 95
     │   └── GeneradorPdf.kt            Arma el PDF con PdfBox
     ├── viewmodel/
@@ -141,9 +143,9 @@ Seguir este recorrido con el código abierto es la mejor forma de entender la ap
    - `Filtros.previsualizar(bitmap, filtro)` muestra esa misma foto reducida con el filtro elegido (en Color, la foto tal cual).
 6. **Ajuste manual.** `EditorEsquinas` dibuja la foto y las esquinas. Cada arrastre llama a `escaner.moverEsquina(indice, punto)`.
 7. **Listo u Otra página** → `escaner.aceptarPagina()` → `ProcesadorPagina.procesar(foto, esquinas, filtro, destino)`:
-   - `Imgcodecs.imread` lee la foto **original completa** (12 MP) **en color** (filtro Color) o directamente **en gris** (Gris y B/N), sin aplicar EXIF, y `girar()` aplica la **misma** rotación EXIF que usó la vista previa. Así las esquinas normalizadas coinciden exactamente.
+   - `Imgcodecs.imread` lee la foto **original completa** (12 MP) **en color** (filtro Color) o directamente **en gris** (Escala, Fax y Mejorado), sin aplicar EXIF, y `girar()` aplica la **misma** rotación EXIF que usó la vista previa. Así las esquinas normalizadas coinciden exactamente.
    - Las esquinas se multiplican por el tamaño real → `warpPerspective` "aplana" la hoja.
-   - Con B/N se aplica `BlancoYNegro.aplicar()`; con Color y Gris la página enderezada se guarda tal cual. Se guarda `files/sesion/pagina_<hora>.jpg` (calidad 95 en B/N, 90 en Color y Gris).
+   - Con Fax se aplica `BlancoYNegro.aplicar()` y con Mejorado `Mejorado.aplicar()`; con Color y Escala la página enderezada se guarda tal cual. Se guarda `files/sesion/pagina_<hora>.jpg` (calidad 95 en Fax, 90 en los demás).
    - Se crea una miniatura de 400 px para Revisión y se borra la foto original de `cache/capturas`.
 8. **Revisión.** `PantallaRevision` muestra `escaner.paginas`. Se pueden borrar páginas, cambiar el nombre o tocar una página para revisarla con zoom (`VisorPagina`).
 9. **Crear PDF** → `escaner.crearPdf()`:
@@ -204,7 +206,8 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 
 **`Modelos.kt`**
 - `Punto(x, y)`: coordenadas normalizadas 0..1.
-- `Filtro`: `enum class` con `COLOR`, `GRIS` y `BLANCO_NEGRO`; cada uno trae su `etiqueta` para el botón ("Color", "Gris", "B/N"). Un `enum` de Kotlin es igual que en Java, y `Filtro.entries` da la lista de todos.
+- `Filtro`: `enum class` con `COLOR`, `GRIS`, `BLANCO_NEGRO` y `MEJORADO`; cada uno trae su `etiqueta` para el botón ("Color", "Escala", "Fax", "Mejorado"). Un `enum` de Kotlin es igual que en Java, y `Filtro.entries` da la lista de todos en el orden en que están escritos, que es el orden de los botones.
+  - En el código los nombres siguen siendo `GRIS` y `BLANCO_NEGRO` porque describen lo que hace cada filtro; lo que ve el usuario es la `etiqueta`. Cambiar una etiqueta no obliga a tocar el resto del código.
 - `EstadoCreacionPdf`: `ESPERANDO`, `CREANDO` o `LISTO`. Decide si se ve la capa de espera de Crear PDF y qué dice.
 - `PaginaEscaneada`: archivo JPEG + `ancho` y `alto` (el PDF los necesita para declarar la imagen) + `enEscalaDeGrises` (si el JPEG tiene 1 canal) + `miniatura`.
 - `DocumentoPdf`: archivo + nombre, fecha y tamaño **leídos una vez** al listar (si se leyeran del disco en cada redibujo de Compose, la lista sería lenta).
@@ -262,10 +265,14 @@ Con 8 fotos reales, el método 1 encontraba la hoja en 1. Con el método 2 tambi
 
 `Mat` vive en **memoria nativa** (C++), fuera del recolector de basura de Java; por eso cada `Mat` se libera con `release()` en un `finally`.
 
-**`BlancoYNegro.kt`** — convierte la página (en gris) a blanco y negro puro. Se ajustó con fotos reales del Moto g22 (papel blanco) y del OPPO A60 (papel reciclado, sombras y luz de noche):
+**`Iluminacion.kt`** — los dos primeros pasos de Fax, que también usa Mejorado. Se separaron en su propio archivo para no repetir código; hacen exactamente lo mismo que antes:
+- `estimarFondo(gris)`: el "papel vacío" de la página (paso 1 de abajo).
+- `normalizar(gris, fondo, normalizada)`: divide por ese fondo (paso 2).
 
-1. **`estimarFondo`:** reduce la página a 256 px y aplica un **cierre morfológico 9x9** (`MORPH_CLOSE`, que es `dilate` y luego `erode`). El texto desaparece porque es más delgado que 9 px, pero el borde de una sombra queda en su sitio. Después aplica un `GaussianBlur` suave (σ=3). Además, el fondo nunca baja del 25% del brillo máximo (`PISO_FONDO`), para que una zona muy oscura, como la mesa o un gancho metálico, no se "aclare" hasta parecer papel.
-2. **`normalizar`:** `Core.divide(gris, fondo, 255)` divide cada píxel por su fondo, así el papel queda en ~255 en toda la hoja aunque tenga sombras.
+**`BlancoYNegro.kt`** (filtro **Fax**) — convierte la página (en gris) a blanco y negro puro. Se ajustó con fotos reales del Moto g22 (papel blanco) y del OPPO A60 (papel reciclado, sombras y luz de noche):
+
+1. **`Iluminacion.estimarFondo`:** reduce la página a 256 px y aplica un **cierre morfológico 9x9** (`MORPH_CLOSE`, que es `dilate` y luego `erode`). El texto desaparece porque es más delgado que 9 px, pero el borde de una sombra queda en su sitio. Después aplica un `GaussianBlur` suave (σ=3). Además, el fondo nunca baja del 25% del brillo máximo (`PISO_FONDO`), para que una zona muy oscura, como la mesa o un gancho metálico, no se "aclare" hasta parecer papel.
+2. **`Iluminacion.normalizar`:** `Core.divide(gris, fondo, 255)` divide cada píxel por su fondo, así el papel queda en ~255 en toda la hoja aunque tenga sombras.
 3. **`GaussianBlur 3x3`:** suaviza un poco la textura del papel.
 4. **`calcularCorteLocal`** (a media resolución, para que sea rápido):
    - `erode` → la tinta más oscura alrededor de cada punto (`minimo`).
@@ -320,28 +327,45 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Margen sin núcleos del 2% del lado | Borraba partes reales junto al borde de las hojas de Bancolombia. Se dejó en 1%. |
 | **Núcleo oscuro según el ruido de la página, sin núcleos en el 1% del borde (actual)** | Firmas en kraft del OPPO: de 2.038 y 2.167 manchas a 50 y 51 (prácticamente solo la firma y el texto). Hoja blanca del OPPO con sombra abajo: de 1.338 a 23. Hojas de Bancolombia: iguales a la versión anterior, título incluido; solo se van motitas y algunas líneas sueltas del borde (~0,1% de la página). 0,2–0,7 s por página en el OPPO. |
 
+**`Mejorado.kt`** (filtro **Mejorado**) — papel blanco parejo **sin** forzar blanco o negro. Nació porque Fax borró mucho texto de un registro civil:
+- **La causa en Fax:** el paso 9 (núcleo oscuro) solo conserva una mancha si tiene algún punto muy oscuro. Eso quita los poros del papel reciclado, pero el texto **impreso en gris** nunca llega a esa oscuridad y se borra completo. Con un documento de prueba (etiquetas en gris, datos a máquina, sombra y luz amarilla), Fax dejó en blanco el 100% de las etiquetas grises y también datos escritos a máquina. Mejorado conservó el 100%.
+- **Pasos:**
+  1. `Iluminacion.estimarFondo` + `Iluminacion.normalizar`: lo mismo que Fax. El papel queda en ~255 aunque tenga sombras o luz amarilla.
+  2. **Nitidez** (máscara de enfoque): `resultado = normalizada + 0,6 × (normalizada − desenfocada)`, con `GaussianBlur` de σ = lado mayor / 2500 (σ ≈ 1,5 px en una foto de 12 MP). Los bordes de las letras quedan más definidos.
+  3. **Niveles automáticos** con el histograma (`calcHist`):
+     - **papel** = el valor que deja la mitad de los píxeles por debajo (la mayoría de una hoja es papel).
+     - **ruido** = papel menos el valor del 25%.
+     - **punto blanco** = papel − 2,5 × ruido: lo que esté por encima (papel con grano o con sombra suave) queda blanco puro.
+     - **punto negro** = el valor del 0,5% más oscuro, como mucho 90: lo más oscuro de la página queda negro.
+  4. **Curva** de `Core.LUT` (una tabla de 256 valores): entre los dos puntos aplica `avance^1,8`. Una gamma mayor que 1 oscurece los tonos medios, así el texto gris se ve más firme, pero sin volverse negro de golpe. Por eso los bordes de las letras quedan suaves, como en el filtro "Perfecto" de otras apps.
+- `calcularCurva(conteos)` no usa OpenCV (recibe el histograma y devuelve la tabla), así que se prueba en la PC con JUnit.
+- **Resultados con el documento de prueba:** papel de 194 a 255 de brillo (de 171 a 255 dentro de la sombra), etiquetas grises a ~140 (se leen), texto negro a ~3. En papel reciclado simulado, el grano queda como puntitos gris muy claro, no negros como en el antiguo B/N.
+- **Peso:** ~1 MB por página (JPEG 90, igual que Color y Escala). Fax sigue siendo el más liviano.
+- **Velocidad:** en el emulador fue más rápido que Fax; no usa manchas conectadas ni cortes locales, que es lo más costoso de Fax.
+
 **`Filtros.kt`** — `previsualizar(bitmap, filtro)` arma la vista previa de la pantalla de recorte:
 - **Color:** devuelve el mismo Bitmap, sin copiarlo.
-- **Gris:** `Utils.bitmapToMat` → `cvtColor(COLOR_RGBA2GRAY)` → de vuelta a Bitmap con `matToBitmap`.
-- **B/N:** además aplica `BlancoYNegro.aplicar()`, el mismo de la página final, sobre la foto reducida (~1600 px). Como la foto todavía no está recortada, el fondo también sale en blanco y negro.
+- **Escala:** `Utils.bitmapToMat` → `cvtColor(COLOR_RGBA2GRAY)` → de vuelta a Bitmap con `matToBitmap`.
+- **Fax** y **Mejorado:** además aplican `BlancoYNegro.aplicar()` o `Mejorado.aplicar()`, los mismos de la página final, sobre la foto reducida (~1600 px). Como la foto todavía no está recortada, lo que hay alrededor de la hoja también sale con el filtro.
+- Se usa un `when (filtro)`: cada filtro tiene su rama, y `else` cubre Escala.
 
 **`ProcesadorPagina.kt`**
 - Todo se hace con `Mat` (memoria nativa) en vez de Bitmap, para no agotar la memoria de Java con 12 MP.
-- `imread(..., IMREAD_COLOR o IMREAD_GRAYSCALE, or IMREAD_IGNORE_ORIENTATION)` + `girar()`: en Gris y B/N se lee directamente en gris (3 veces menos datos que en color); en Color, con sus 3 canales. Luego se gira "a mano" con la misma rotación EXIF de la vista previa (`Core.rotate`).
+- `imread(..., IMREAD_COLOR o IMREAD_GRAYSCALE, or IMREAD_IGNORE_ORIENTATION)` + `girar()`: en Escala, Fax y Mejorado se lee directamente en gris (3 veces menos datos que en color); en Color, con sus 3 canales. Luego se gira "a mano" con la misma rotación EXIF de la vista previa (`Core.rotate`).
 - `enderezar()`:
   - Esquinas × tamaño real → `Point`.
   - Ancho de la página = el mayor entre lado superior e inferior; alto = el mayor entre izquierdo y derecho.
   - `getPerspectiveTransform` (matriz 3x3) + `warpPerspective` con `BORDER_REPLICATE` y la interpolación según el filtro:
-    - **B/N:** `INTER_LINEAR`. La cúbica es más lenta y, después de pasar a blanco y negro, la diferencia no se ve.
-    - **Color y Gris:** `INTER_CUBIC`. Usa 16 píxeles vecinos en vez de 4 y deja los bordes de las letras más definidos: con fotos reales, el detalle medido (varianza del Laplaciano) sube entre 35% y 80%. Aquí sí se nota, porque la página se guarda tal cual.
-- Con B/N, `BlancoYNegro.aplicar()`; con Color y Gris, la página enderezada. Después, `imwrite` con `IMWRITE_JPEG_QUALITY`:
-  - **B/N: 95** (`CALIDAD_BLANCO_NEGRO`). Una página en blanco y negro pesa ~0,3 MB aun con calidad alta.
-  - **Color y Gris: 90** (`CALIDAD_FOTO`). Con 95 una página pesaba ~1,6 MB; con 90 pesa ~1 MB y la diferencia casi no se ve. Un documento de 10 páginas a color baja de ~16 MB a ~10 MB, más fácil de mandar por WhatsApp.
+    - **Fax:** `INTER_LINEAR`. La cúbica es más lenta y, después de pasar a blanco y negro, la diferencia no se ve.
+    - **Color, Escala y Mejorado:** `INTER_CUBIC`. Usa 16 píxeles vecinos en vez de 4 y deja los bordes de las letras más definidos: con fotos reales, el detalle medido (varianza del Laplaciano) sube entre 35% y 80%. Aquí sí se nota, porque la página se guarda tal cual.
+- Con Fax, `BlancoYNegro.aplicar()`; con Mejorado, `Mejorado.aplicar()`; con Color y Escala, la página enderezada. Después, `imwrite` con `IMWRITE_JPEG_QUALITY`:
+  - **Fax: 95** (`CALIDAD_BLANCO_NEGRO`). Una página en blanco y negro pesa ~0,3 MB aun con calidad alta.
+  - **Color, Escala y Mejorado: 90** (`CALIDAD_FOTO`). Con 95 una página pesaba ~1,6 MB; con 90 pesa ~1 MB y la diferencia casi no se ve. Un documento de 10 páginas a color baja de ~16 MB a ~10 MB, más fácil de mandar por WhatsApp.
 - Una imagen de 1 canal se guarda como JPEG en gris, que pesa menos. La página conserva la resolución completa de la foto (por ejemplo 2700x3600 px de una hoja que llena el cuadro).
 
 **`GeneradorPdf.kt`**
 - Cada página mide el **ancho de un A4** (595,28 puntos; 1 punto = 1/72 de pulgada) y el alto proporcional a la foto: una hoja carta, un recibo o una tarjeta conservan su forma.
-- **No se usa `JPEGFactory`**: en PdfBox-Android tiene un `// TODO` y marca todo JPEG como RGB. Las páginas de Gris y B/N son JPEG de 1 canal y deben declararse `DeviceGray`. Por eso se crea `PDImageXObject` directamente con `COSName.DCT_DECODE` y el espacio de color según `enEscalaDeGrises`: `PDDeviceGray` o `PDDeviceRGB`.
+- **No se usa `JPEGFactory`**: en PdfBox-Android tiene un `// TODO` y marca todo JPEG como RGB. Las páginas de Escala, Fax y Mejorado son JPEG de 1 canal y deben declararse `DeviceGray`. Por eso se crea `PDImageXObject` directamente con `COSName.DCT_DECODE` y el espacio de color según `enEscalaDeGrises`: `PDDeviceGray` o `PDDeviceRGB`.
 - `MemoryUsageSetting.setupMixed(16 MB)` con `cacheDir`: hasta 16 MB en memoria; si el PDF crece más, PdfBox usa archivos temporales.
 - Si algo falla se borra el PDF a medio escribir.
 
@@ -354,7 +378,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | `paginas` | `mutableStateListOf`: Compose se entera cuando se agrega o quita una página. |
 | `nombreDocumento` | Lo edita el campo de texto de Revisión. |
 | `vistaPrevia`, `esquinas` | Estado de la pantalla de recorte (foto reducida con el filtro y las 4 esquinas). |
-| `filtro` | Filtro elegido; empieza en B/N y se conserva entre páginas. |
+| `filtro` | Filtro elegido; empieza en **Mejorado** y se conserva entre páginas. |
 | `ocupado` | `true` mientras corre una tarea; la UI desactiva botones y muestra un indicador de carga. |
 | `mensajeError` | Se muestra como Toast desde `NavegacionApp`. |
 | `pdfRecienCreado` | Para resaltar el PDF en Inicio. |
@@ -452,7 +476,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 **`recorte/PantallaRecorte.kt`**
 - Tres estados: imagen cargada (editor), cargando (indicador de carga) y "La foto ya no está disponible" (falló la carga o Android cerró la app en segundo plano).
 - `BackHandler` ignora "atrás" mientras se procesa, para no perder la página.
-- Fila de `FilterChip` (Color, Gris, B/N) entre la foto y los botones; se desactivan mientras se procesa.
+- Fila de `FilterChip` (Color, Escala, Fax, Mejorado) entre la foto y los botones; se desactivan mientras se procesa.
 
 **`recorte/EditorEsquinas.kt`**
 - **Truco del `aspectRatio`:** la caja tiene la misma proporción que la foto, así la imagen la llena exactamente y las coordenadas de la caja coinciden con las de la foto.
@@ -602,6 +626,7 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 
 **`LogicaPuraTest.kt`** — corre en la PC con JUnit (no necesita celular):
 - `ordenarEsquinas` con puntos desordenados y con una hoja girada 30°.
+- `Mejorado.calcularCurva`: el papel queda blanco, lo más oscuro queda negro, los grises quedan en medio y la curva nunca baja; y una página sin texto no rompe el cálculo.
 - `limpiarNombre` con caracteres prohibidos, con nombre vacío, con caracteres invisibles o de control y con puntos al inicio.
 
 ---
@@ -748,7 +773,7 @@ PdfBox trae BouncyCastle 1.72, una librería de cifrado de 2022:
 - Tiene fallas de seguridad públicas (CVE) corregidas en versiones posteriores.
 - Incluye un `TrustManager` que acepta cualquier certificado (el aviso de lint `TrustAllX509TrustManager`). Google Play revisa los APK buscando eso y puede rechazar la app o bloquear actualizaciones.
 - Como la app no tiene internet, nada de eso se podía aprovechar. Pero tampoco se usaba: en PdfBox solo dos clases la necesitan, `PublicKeySecurityHandler` y `SecurityProvider`, y son para **cifrar PDFs con certificados**, cosa que la app nunca hace.
-- Por eso `app/build.gradle.kts` la excluye (`exclude(group = "org.bouncycastle")`). Se comprobó en el emulador que crear PDFs en Color y en B/N sigue funcionando, y el APK pesa ~700 KB menos.
+- Por eso `app/build.gradle.kts` la excluye (`exclude(group = "org.bouncycastle")`). Se comprobó en el emulador que crear PDFs en Color y en Fax (B/N) sigue funcionando, y el APK pesa ~700 KB menos.
 
 ### Lo que depende del usuario
 
@@ -774,7 +799,9 @@ PdfBox trae BouncyCastle 1.72, una librería de cifrado de 2022:
 
 `targetSdk` le dice a Android "esta app conoce y acepta los cambios de comportamiento hasta esta versión". Con 36 (Android 16), en un celular con Android 17 el sistema aplica modos de compatibilidad para los cambios que trajo la 17. Como los celulares objetivo llegan hasta Android 16, 36 es el valor correcto. Lint avisa *"Not targeting the latest versions"* solo porque ya existe el SDK 37; subirlo exigiría revisar los cambios de Android 17 y probar en un celular con esa versión.
 
-### Blanco y negro: equilibrios
+### Fax (blanco y negro): equilibrios
+
+> **Texto impreso en gris** (formularios, registros civiles, sellos claros): Fax puede borrarlo por completo por la regla del núcleo oscuro. Para esos documentos está **Mejorado**, que viene marcado por defecto. Fax no se cambió porque sus ajustes se validaron con fotos reales de papel reciclado; retocarlo pide volver a probar con fotos así.
 
 El corte local compara cada píxel con la tinta y el papel de su alrededor. Con texto funciona muy bien, pero dentro de una zona oscura **más grande que ese alrededor** no hay papel cerca, el contraste es bajo y el centro quedaría blanco (solo se verían los contornos). Por eso `BlancoYNegro` agrega una regla para "zonas oscuras" (sección 5.4). Lo que todavía puede pasar:
 
@@ -814,6 +841,11 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **B/N mejorado:** normalización del fondo + corte local entre tinta y papel + umbral para zonas oscuras.
 - [x] **Papel reciclado, sombras y poca luz** (OPPO A60): umbral según el ruido, núcleo oscuro y detección de bordes por regiones.
 - [x] **Filtros Color y Gris de vuelta**, en resolución completa e interpolación cúbica.
+- [x] **Filtro Mejorado** (corrige la luz sin borrar el texto gris), por defecto. Nombres nuevos: Color, Escala, Fax y Mejorado.
+- [ ] Importar fotos desde la galería.
+- [ ] 8 puntos de ajuste en el recorte, rotar y "Sin recortar".
+- [ ] Pantalla de filtros aparte, con zoom.
+- [ ] Detección de la hoja en vivo en la cámara.
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.

@@ -48,7 +48,7 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     var esquinas by mutableStateOf(DetectorBordes.esquinasPorDefecto())
         private set
 
-    var filtro by mutableStateOf(Filtro.BLANCO_NEGRO)
+    var filtro by mutableStateOf(Filtro.MEJORADO)
         private set
 
     var ocupado by mutableStateOf(false)

@@ -7,8 +7,9 @@ data class Punto(val x: Float, val y: Float)
 
 enum class Filtro(val etiqueta: String) {
     COLOR("Color"),
-    GRIS("Gris"),
-    BLANCO_NEGRO("B/N"),
+    GRIS("Escala"),
+    BLANCO_NEGRO("Fax"),
+    MEJORADO("Mejorado"),
 }
 
 enum class EstadoCreacionPdf {

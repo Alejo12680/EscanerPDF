@@ -46,10 +46,11 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     var nombreDocumento by mutableStateOf(nombrePorDefecto())
 
     private var fotoActual: File? = null
-    private var vistaPreviaOriginal: Bitmap? = null
     private val fotosImportadas = ArrayDeque<File>()
     private var giro = 0
     private var esquinasRecortadas: List<Punto>? = null
+    private val borradores = mutableMapOf<Filtro, PaginaEscaneada>()
+    private var filtroMostrado: Filtro? = null
 
     var vistaPrevia by mutableStateOf<Bitmap?>(null)
         private set
@@ -60,6 +61,10 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         private set
 
     var filtro by mutableStateOf(Filtro.MEJORADO)
+        private set
+    var paginaFiltrada by mutableStateOf<Bitmap?>(null)
+        private set
+    var miniaturasFiltros by mutableStateOf<Map<Filtro, Bitmap>>(emptyMap())
         private set
 
     var ocupado by mutableStateOf(false)
@@ -90,8 +95,8 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         paginas.clear()
         cancelarImportacion()
         fotoActual = null
-        vistaPreviaOriginal = null
         vistaPrevia = null
+        limpiarFiltros()
         Carpetas.vaciar(Carpetas.sesion(contexto))
         Carpetas.vaciar(Carpetas.capturas(contexto))
     }
@@ -147,18 +152,17 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     private suspend fun mostrarFoto(foto: File) {
         fotoActual = foto
-        vistaPreviaOriginal = null
         vistaPrevia = null
+        limpiarFiltros()
         val (original, detectadas) = withContext(Dispatchers.Default) {
             val imagen = CargadorImagen.cargarReducida(foto, LADO_VISTA_PREVIA)
             imagen to DetectorBordes.detectar(imagen)
         }
         if (fotoActual != foto) return
-        vistaPreviaOriginal = original
+        vistaPrevia = original
         esquinas = detectadas
         giro = 0
         esquinasRecortadas = null
-        mostrarConFiltro(original, filtro)
     }
 
     private fun cancelarImportacion() {
@@ -182,42 +186,81 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     }
 
     fun girar(horario: Boolean) {
-        val original = vistaPreviaOriginal ?: return
-        val conFiltro = vistaPrevia
+        val original = vistaPrevia ?: return
         val grados = if (horario) 90 else 270
         ejecutar("No se pudo girar la foto") {
-            val (girada, giradaConFiltro) = withContext(Dispatchers.Default) {
-                val nueva = CargadorImagen.girar(original, grados)
-                nueva to when {
-                    conFiltro == null -> null
-                    conFiltro === original -> nueva
-                    else -> CargadorImagen.girar(conFiltro, grados)
-                }
-            }
-            if (vistaPreviaOriginal !== original) return@ejecutar
+            val girada = withContext(Dispatchers.Default) { CargadorImagen.girar(original, grados) }
+            if (vistaPrevia !== original) return@ejecutar
             giro = (giro + grados) % 360
-            vistaPreviaOriginal = girada
+            vistaPrevia = girada
             esquinas = GeometriaRecorte.girar(esquinas, horario)
             esquinasRecortadas = esquinasRecortadas?.let { GeometriaRecorte.girar(it, horario) }
-            if (giradaConFiltro != null) vistaPrevia = giradaConFiltro else mostrarConFiltro(girada, filtro)
+        }
+    }
+
+    fun prepararFiltros() {
+        val foto = fotoActual ?: return
+        val imagen = vistaPrevia ?: return
+        val esquinasElegidas = esquinas
+        val giroElegido = giro
+        val filtroElegido = filtro
+        limpiarFiltros()
+        ejecutar("No se pudo preparar la página") {
+            mostrarFiltro(foto, esquinasElegidas, giroElegido, filtroElegido)
+            miniaturasFiltros = withContext(Dispatchers.Default) { Filtros.miniaturas(imagen, esquinasElegidas) }
         }
     }
 
     fun elegirFiltro(nuevo: Filtro) {
-        if (nuevo == filtro) return
+        if (nuevo == filtroMostrado) return
+        val foto = fotoActual ?: return
+        val esquinasElegidas = esquinas
+        val giroElegido = giro
         filtro = nuevo
-        val original = vistaPreviaOriginal ?: return
-        ejecutar("No se pudo aplicar el filtro") { mostrarConFiltro(original, nuevo) }
+        ejecutar("No se pudo aplicar el filtro") {
+            try {
+                mostrarFiltro(foto, esquinasElegidas, giroElegido, nuevo)
+            } finally {
+                filtroMostrado?.let { filtro = it }
+            }
+        }
     }
 
-    private suspend fun mostrarConFiltro(original: Bitmap, filtroAplicado: Filtro) {
-        val resultado = withContext(Dispatchers.Default) { Filtros.previsualizar(original, filtroAplicado) }
-        if (filtro == filtroAplicado && vistaPreviaOriginal === original) vistaPrevia = resultado
+    fun volverAlRecorte() {
+        descartarBorradores()
+    }
+
+    private suspend fun mostrarFiltro(foto: File, esquinasElegidas: List<Punto>, giroElegido: Int, filtroElegido: Filtro) {
+        val pagina = borradores[filtroElegido] ?: withContext(Dispatchers.Default) {
+            val destino = File(Carpetas.sesion(contexto), "pagina_${System.currentTimeMillis()}.jpg")
+            ProcesadorPagina.procesar(foto, esquinasElegidas, giroElegido, filtroElegido, destino)
+        }
+        val vista = withContext(Dispatchers.IO) { CargadorImagen.cargarHasta(pagina.archivo, LADO_FILTROS) }
+        if (fotoActual != foto) {
+            pagina.archivo.delete()
+            return
+        }
+        borradores[filtroElegido] = pagina
+        paginaFiltrada = vista
+        filtroMostrado = filtroElegido
+    }
+
+    private fun limpiarFiltros() {
+        descartarBorradores()
+        paginaFiltrada = null
+        miniaturasFiltros = emptyMap()
+    }
+
+    private fun descartarBorradores() {
+        borradores.values.forEach { it.archivo.delete() }
+        borradores.clear()
+        filtroMostrado = null
     }
 
     fun descartarFoto() {
         cancelarImportacion()
         descartarFotoActual()
+        limpiarFiltros()
     }
 
     private fun descartarFotoActual() {
@@ -225,27 +268,23 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         fotoActual = null
     }
 
-    fun aceptarPagina(alTerminar: () -> Unit) {
+    fun aceptarPagina(alTerminar: () -> Unit, alSiguienteFoto: () -> Unit) {
         val foto = fotoActual ?: return
-        val esquinasElegidas = esquinas
-        val giroElegido = giro
-        val filtroElegido = filtro
-        ejecutar("No se pudo procesar la página") {
-            val destino = File(Carpetas.sesion(contexto), "pagina_${System.currentTimeMillis()}.jpg")
-            val pagina = withContext(Dispatchers.Default) {
-                ProcesadorPagina.procesar(foto, esquinasElegidas, giroElegido, filtroElegido, destino)
-            }
-            paginas.add(pagina)
-            foto.delete()
-            fotoActual = null
-            val siguiente = fotosImportadas.removeFirstOrNull()
-            if (siguiente == null) {
-                importacion = null
-                alTerminar()
-            } else {
-                importacion = importacion?.let { it.copy(actual = it.actual + 1) }
-                mostrarFoto(siguiente)
-            }
+        val pagina = filtroMostrado?.let { borradores.remove(it) } ?: return
+        descartarBorradores()
+        paginas.add(pagina)
+        foto.delete()
+        fotoActual = null
+        val siguiente = fotosImportadas.removeFirstOrNull()
+        if (siguiente == null) {
+            importacion = null
+            alTerminar()
+            return
+        }
+        importacion = importacion?.let { it.copy(actual = it.actual + 1) }
+        ejecutar("No se pudo abrir la foto") {
+            mostrarFoto(siguiente)
+            alSiguienteFoto()
         }
     }
 
@@ -304,6 +343,7 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     private companion object {
         const val LADO_VISTA_PREVIA = 1600
         const val LADO_VISOR = 1500
+        const val LADO_FILTROS = 4096
         const val DURACION_MINIMA_CREANDO = 1200L
         const val PAUSA_PDF_LISTO = 700L
 

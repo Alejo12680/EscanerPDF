@@ -67,7 +67,7 @@ object ProcesadorPagina {
         }
     }
 
-    private fun enderezar(original: Mat, esquinas: List<Punto>, salida: Mat, interpolacion: Int) {
+    internal fun enderezar(original: Mat, esquinas: List<Punto>, salida: Mat, interpolacion: Int) {
         val ancho = original.cols().toDouble()
         val alto = original.rows().toDouble()
         val (supIzq, supDer, infDer, infIzq) = esquinas.map { Point(it.x * ancho, it.y * alto) }

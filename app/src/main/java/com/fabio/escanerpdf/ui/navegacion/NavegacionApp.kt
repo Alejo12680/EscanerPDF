@@ -12,6 +12,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.fabio.escanerpdf.ui.bienvenida.PantallaBienvenida
 import com.fabio.escanerpdf.ui.camara.PantallaCamara
+import com.fabio.escanerpdf.ui.filtros.PantallaFiltros
 import com.fabio.escanerpdf.ui.inicio.PantallaInicio
 import com.fabio.escanerpdf.ui.recorte.PantallaRecorte
 import com.fabio.escanerpdf.ui.revision.PantallaRevision
@@ -22,6 +23,7 @@ private object Rutas {
     const val INICIO = "inicio"
     const val CAMARA = "camara"
     const val RECORTE = "recorte"
+    const val FILTROS = "filtros"
     const val REVISION = "revision"
 }
 
@@ -95,8 +97,23 @@ fun NavegacionApp() {
                     escaner.descartarFoto()
                     navController.popBackStack()
                 },
-                alOtraPagina = { navController.popBackStack() },
+                alVolverACamara = { navController.popBackStack() },
+                alSiguiente = {
+                    escaner.prepararFiltros()
+                    navController.navigate(Rutas.FILTROS) { launchSingleTop = true }
+                },
+            )
+        }
+        composable(Rutas.FILTROS) {
+            PantallaFiltros(
+                escaner = escaner,
+                alVolver = {
+                    escaner.volverAlRecorte()
+                    navController.popBackStack()
+                },
+                alOtraPagina = { navController.popBackStack(Rutas.CAMARA, inclusive = false) },
                 alTerminar = { irARevision() },
+                alSiguienteFoto = { navController.popBackStack() },
             )
         }
         composable(Rutas.REVISION) {

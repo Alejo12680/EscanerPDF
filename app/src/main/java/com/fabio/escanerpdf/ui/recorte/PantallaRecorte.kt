@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +35,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.fabio.escanerpdf.R
-import com.fabio.escanerpdf.datos.Filtro
 import com.fabio.escanerpdf.ui.componentes.BotonDegradado
 import com.fabio.escanerpdf.ui.componentes.BotonSuave
 import com.fabio.escanerpdf.ui.theme.TextoSecundario
@@ -47,8 +45,8 @@ import com.fabio.escanerpdf.viewmodel.EscanerViewModel
 fun PantallaRecorte(
     escaner: EscanerViewModel,
     alRepetir: () -> Unit,
-    alOtraPagina: () -> Unit,
-    alTerminar: () -> Unit,
+    alVolverACamara: () -> Unit,
+    alSiguiente: () -> Unit,
 ) {
     val ocupado = escaner.ocupado
     val imagen = escaner.vistaPrevia
@@ -70,7 +68,7 @@ fun PantallaRecorte(
                 actions = {
                     val esImportada = importacion != null
                     BotonSuave(
-                        onClick = { if (esImportada) escaner.omitirFoto(alTerminar = alOtraPagina) else alRepetir() },
+                        onClick = { if (esImportada) escaner.omitirFoto(alTerminar = alVolverACamara) else alRepetir() },
                         enabled = !ocupado,
                         modifier = Modifier.padding(end = 12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
@@ -107,8 +105,12 @@ fun PantallaRecorte(
             val puedeEditar = !ocupado && imagen != null
             val sinRecortar = escaner.sinRecortar
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 HerramientaRecorte(
                     icono = R.drawable.ic_rotar_izquierda,
@@ -131,59 +133,14 @@ fun PantallaRecorte(
                     alTocar = escaner::alternarSinRecortar,
                     modifier = Modifier.weight(1f),
                 )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            ) {
-                Filtro.entries.forEach { opcion ->
-                    FilterChip(
-                        selected = opcion == escaner.filtro,
-                        onClick = { escaner.elegirFiltro(opcion) },
-                        label = { Text(opcion.etiqueta) },
-                        enabled = !ocupado,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val puedeAceptar = !ocupado && imagen != null
-                if (importacion?.quedanMas == true) {
-                    BotonDegradado(
-                        onClick = { escaner.aceptarPagina(alTerminar = alOtraPagina) },
-                        enabled = puedeAceptar,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Siguiente")
-                        Spacer(Modifier.width(4.dp))
-                        Icon(painterResource(R.drawable.ic_siguiente), contentDescription = null)
-                    }
-                    return@Row
-                }
-                BotonSuave(
-                    onClick = { escaner.aceptarPagina(alTerminar = alOtraPagina) },
-                    enabled = puedeAceptar,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(painterResource(R.drawable.ic_agregar), contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Otra página")
-                }
                 BotonDegradado(
-                    onClick = { escaner.aceptarPagina(alTerminar = alTerminar) },
-                    enabled = puedeAceptar,
-                    modifier = Modifier.weight(1f),
+                    onClick = alSiguiente,
+                    enabled = puedeEditar,
+                    contentPadding = PaddingValues(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 ) {
-                    Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+                    Text("Siguiente")
                     Spacer(Modifier.width(4.dp))
-                    Text("Listo")
+                    Icon(painterResource(R.drawable.ic_siguiente), contentDescription = null)
                 }
             }
         }

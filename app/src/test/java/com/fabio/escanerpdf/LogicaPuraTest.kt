@@ -7,6 +7,7 @@ import com.fabio.escanerpdf.procesamiento.DetectorBordes
 import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
 import com.fabio.escanerpdf.procesamiento.Mejorado
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,7 +44,7 @@ class LogicaPuraTest {
         conteos[150] = 20f
         conteos[30] = 10f
 
-        val curva = Mejorado.calcularCurva(conteos).map { it.toInt() and 0xFF }
+        val curva = Mejorado.curvaParaPapel(conteos)!!.map { it.toInt() and 0xFF }
 
         assertEquals(255, curva[250])
         assertEquals(0, curva[30])
@@ -54,12 +55,42 @@ class LogicaPuraTest {
     @Test
     fun curvaMejorado_paginaSinTextoNoSeRompe() {
         val conteos = FloatArray(256)
+        conteos[250] = 1000f
+
+        val curva = Mejorado.curvaParaPapel(conteos)!!.map { it.toInt() and 0xFF }
+
+        assertEquals(255, curva[250])
+        assertTrue(curva.zipWithNext().all { (antes, despues) -> antes <= despues })
+    }
+
+    @Test
+    fun curvaMejorado_fotoSinPapel_noUsaLaCurvaDePapel() {
+        val conteos = FloatArray(256) { 10f }
+
+        assertNull(Mejorado.curvaParaPapel(conteos))
+    }
+
+    @Test
+    fun curvaMejoradoFoto_estiraElContrasteSinQuemar() {
+        val conteos = FloatArray(256)
+        for (valor in 40..180) conteos[valor] = 10f
+
+        val curva = Mejorado.curvaParaFoto(conteos).map { it.toInt() and 0xFF }
+
+        assertEquals(0, curva[40])
+        assertEquals(255, curva[180])
+        assertTrue(curva[110] in 120..135)
+        assertTrue(curva.zipWithNext().all { (antes, despues) -> antes <= despues })
+    }
+
+    @Test
+    fun curvaMejoradoFoto_imagenPareja_noSaleNegra() {
+        val conteos = FloatArray(256)
         conteos[200] = 1000f
 
-        val curva = Mejorado.calcularCurva(conteos).map { it.toInt() and 0xFF }
+        val curva = Mejorado.curvaParaFoto(conteos).map { it.toInt() and 0xFF }
 
         assertEquals(255, curva[200])
-        assertTrue(curva.zipWithNext().all { (antes, despues) -> antes <= despues })
     }
 
     @Test

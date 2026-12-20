@@ -42,9 +42,10 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 
 1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Abajo, la barra **"Desliza para escanear"** abre la cámara. Cada uno tiene **Abrir**, **Compartir**, **Descargas** (copiar a la carpeta pública) y **Borrar**. Arriba, **Cerrar** cierra la app por completo.
 2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
-3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las ajusta si hace falta (con lupa). Hay **8 puntos**: las 4 esquinas y uno en la mitad de cada lado, que mueve ese lado completo. Debajo de la foto están **Rotar a la izquierda**, **Rotar a la derecha** y **Sin recortar** (toma la foto completa; el mismo botón pasa a decir **Recortar** y devuelve los puntos como estaban). Más abajo se elige el filtro: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) o **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. Con fotos importadas, el título dice "Foto 2 de 3", el botón **Siguiente** pasa a la próxima y **Omitir** la salta; en la última vuelven "Otra página" y "Listo".
-4. **Revisión:** miniaturas de las páginas (tocar una la abre en pantalla completa con zoom), borrar páginas, agregar más y nombre del documento.
-5. **Crear PDF:** una pantalla de espera con el logo animado ("Creando tu PDF…" y luego "¡PDF listo!") cubre el cambio mientras se arma el PDF. Se guarda en la carpeta privada y se vuelve a Inicio con el PDF nuevo resaltado.
+3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las ajusta si hace falta (con lupa). Hay **8 puntos**: las 4 esquinas y uno en la mitad de cada lado, que mueve ese lado completo. Abajo están **Rotar a la izquierda**, **Rotar a la derecha**, **Sin recortar** (toma la foto completa; el mismo botón pasa a decir **Recortar** y devuelve los puntos como estaban) y **Siguiente**. Con fotos importadas, el título dice "Foto 2 de 3" y **Omitir** salta la foto.
+4. **Filtros:** la página ya enderezada, en su resolución real, con zoom (pellizcar o tocar dos veces) para ver si quedó nítida o pixelada. Abajo, una tira con 4 miniaturas de la misma página: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) y **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. **Otra página** vuelve a la cámara y **Listo** pasa a Revisión; con fotos importadas, mientras queden más, hay un solo botón: **Siguiente foto**. "Atrás" vuelve al recorte sin perder los puntos.
+5. **Revisión:** miniaturas de las páginas (tocar una la abre en pantalla completa con zoom), borrar páginas, agregar más y nombre del documento.
+6. **Crear PDF:** una pantalla de espera con el logo animado ("Creando tu PDF…" y luego "¡PDF listo!") cubre el cambio mientras se arma el PDF. Se guarda en la carpeta privada y se vuelve a Inicio con el PDF nuevo resaltado.
 
 ---
 
@@ -102,7 +103,7 @@ app/src/main/
     │   ├── BlancoYNegro.kt            Filtro Fax: blanco y negro puro
     │   ├── Iluminacion.kt             Corrige la luz de la página (compartido por Fax y Mejorado)
     │   ├── Mejorado.kt                Filtro Mejorado: papel blanco y texto gris conservado
-    │   ├── Filtros.kt                 Vista previa de Color, Escala, Fax y Mejorado
+    │   ├── Filtros.kt                 Miniaturas de la página con Color, Escala, Fax y Mejorado
     │   ├── ProcesadorPagina.kt        Endereza en resolución completa y guarda JPEG 95
     │   └── GeneradorPdf.kt            Arma el PDF con PdfBox
     ├── viewmodel/
@@ -114,12 +115,14 @@ app/src/main/
         ├── inicio/PantallaInicio.kt      Lista de PDFs
         ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir
         ├── camara/PantallaCamara.kt      Permiso, vista previa y captura
-        ├── recorte/PantallaRecorte.kt    Rotar, Sin recortar, filtros, Repetir, Otra página y Listo
+        ├── recorte/PantallaRecorte.kt    Rotar, Sin recortar, Repetir/Omitir y Siguiente
         ├── recorte/EditorEsquinas.kt     Foto con 8 puntos arrastrables (esquinas y lados) y lupa
+        ├── filtros/PantallaFiltros.kt    Página enderezada con zoom, tira de filtros, Otra página y Listo
         ├── revision/PantallaRevision.kt  Miniaturas, nombre y Crear PDF
         ├── revision/VisorPagina.kt       Página en pantalla completa con zoom
         ├── revision/CapaCreandoPdf.kt    Pantalla de espera mientras se crea el PDF
         ├── componentes/Botones.kt        Botones con degradado (BotonDegradado, BotonSuave, BotonCristal)
+        ├── componentes/ImagenConZoom.kt  Imagen que se agranda con pellizco o doble toque (Filtros y Revisión)
         ├── componentes/DeslizarParaEscanear.kt  Barra de "Desliza para escanear"
         ├── componentes/LogoAnimado.kt    Logo en capas (la línea roja y el "+" se animan)
         └── theme/                        Colores de la app (azul, naranja) y tipografía
@@ -143,17 +146,20 @@ Seguir este recorrido con el código abierto es la mejor forma de entender la ap
 5. **Vista previa y detección** (`EscanerViewModel.cargarFoto`, en un hilo de fondo):
    - `CargadorImagen.cargarReducida(foto, 1600)` → Bitmap pequeño (lado mayor entre 1600 y 3200 px) ya girado según el EXIF.
    - `DetectorBordes.detectar(bitmap)` → 4 esquinas **normalizadas** (0..1).
-   - `Filtros.previsualizar(bitmap, filtro)` muestra esa misma foto reducida con el filtro elegido (en Color, la foto tal cual).
+   - El recorte muestra la foto tal cual, sin filtro: el filtro se elige después, sobre la página ya enderezada.
 6. **Ajuste manual.** `EditorEsquinas` dibuja la foto y los 8 puntos. Cada arrastre calcula la lista nueva de esquinas y llama a `escaner.cambiarEsquinas(nuevas)`.
    - **Rotar:** `escaner.girar(horario)` gira la foto reducida 90° y también las esquinas, y suma esos grados en `giro`.
    - **Sin recortar:** `escaner.alternarSinRecortar()` pone las esquinas en las 4 puntas de la foto, o devuelve las que había.
-7. **Listo u Otra página** → `escaner.aceptarPagina()` → `ProcesadorPagina.procesar(foto, esquinas, giro, filtro, destino)`:
+7. **Siguiente → Filtros** → `escaner.prepararFiltros()` y se navega a `filtros`. En un hilo de fondo, `ProcesadorPagina.procesar(foto, esquinas, giro, filtro, destino)` arma la página final con el filtro elegido:
    - `Imgcodecs.imread` lee la foto **original completa** (12 MP) **en color** (filtro Color) o directamente **en gris** (Escala, Fax y Mejorado), sin aplicar EXIF, y `girar()` aplica la **misma** rotación que tenía la vista previa: la del EXIF más el `giro` del usuario. Así las esquinas normalizadas coinciden exactamente.
    - Las esquinas se multiplican por el tamaño real → `warpPerspective` "aplana" la hoja.
    - Con Fax se aplica `BlancoYNegro.aplicar()` y con Mejorado `Mejorado.aplicar()`; con Color y Escala la página enderezada se guarda tal cual. Se guarda `files/sesion/pagina_<hora>.jpg` (calidad 95 en Fax, 90 en los demás).
-   - Se crea una miniatura de 400 px para Revisión y se borra la foto original de `cache/capturas`.
-8. **Revisión.** `PantallaRevision` muestra `escaner.paginas`. Se pueden borrar páginas, cambiar el nombre o tocar una página para revisarla con zoom (`VisorPagina`).
-9. **Crear PDF** → `escaner.crearPdf()`:
+   - Se crea una miniatura de 400 px para Revisión.
+   - Esa página se carga en grande (`CargadorImagen.cargarHasta`, hasta 4096 px) para verla con zoom, y `Filtros.miniaturas` arma las 4 miniaturas de la tira.
+   - Al tocar otro filtro se procesa otra vez la foto original con ese filtro. Cada resultado queda guardado como **borrador**: volver a un filtro ya visto es instantáneo.
+8. **Listo u Otra página** → `escaner.aceptarPagina()`: la página del filtro elegido pasa a `escaner.paginas` (no se vuelve a procesar), se borran los otros borradores y la foto original de `cache/capturas`.
+9. **Revisión.** `PantallaRevision` muestra `escaner.paginas`. Se pueden borrar páginas, cambiar el nombre o tocar una página para revisarla con zoom (`VisorPagina`).
+10. **Crear PDF** → `escaner.crearPdf()`:
    - `estadoPdf` pasa a `CREANDO` y aparece `CapaCreandoPdf` encima de toda la pantalla.
    - `RepositorioDocumentos.archivoParaNuevoPdf(nombre)` limpia el nombre y evita repetidos (`Nombre (2).pdf`).
    - `GeneradorPdf.crear()` mete cada JPEG en una página.
@@ -259,6 +265,8 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
   1. Lee solo el tamaño (`inJustDecodeBounds = true`), sin cargar píxeles.
   2. Calcula `inSampleSize` (potencia de 2): con 2 se carga 1 de cada 2 píxeles por lado, o sea 4 veces menos memoria. Una foto de 12 MP completa ocupa ~48 MB como Bitmap.
   3. Gira según el EXIF con `girar`.
+- `cargarHasta(archivo, ladoTope)`: igual, pero el lado mayor queda **como máximo** en `ladoTope`. Filtros la usa con 4096: una página de la cámara (~2400x3300) se carga completa, para que el zoom muestre los píxeles reales. 4096 es el tamaño de imagen que cualquier celular puede dibujar de una vez; una más grande se carga a la mitad.
+- Las dos comparten `cargar(archivo, muestreoPara)`: lo único que cambia es cómo se elige `inSampleSize`, y eso se pasa como una lambda.
 - `girar(bitmap, grados)`: devuelve una copia girada con una `Matrix` (o el mismo Bitmap si son 0 grados). La usa también el botón Rotar. **No** recicla el original: en Rotar, Compose todavía puede estar dibujándolo, y reciclarlo haría fallar la app. `cargarReducida` sí recicla el suyo, porque nadie más lo tiene.
 
 **`DetectorBordes.kt`** — busca la hoja en una copia de **600 px** (`Utils.bitmapToMat` → `Mat` RGBA → `resize` con `INTER_AREA`, el mejor método para reducir). Prueba dos métodos, en orden:
@@ -372,17 +380,26 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
      - **punto blanco** = papel − 2,5 × ruido: lo que esté por encima (papel con grano o con sombra suave) queda blanco puro.
      - **punto negro** = el valor del 0,5% más oscuro, como mucho 90: lo más oscuro de la página queda negro.
   4. **Curva** de `Core.LUT` (una tabla de 256 valores): entre los dos puntos aplica `avance^1,8`. Una gamma mayor que 1 oscurece los tonos medios, así el texto gris se ve más firme, pero sin volverse negro de golpe. Por eso los bordes de las letras quedan suaves, como en el filtro "Perfecto" de otras apps.
-- `calcularCurva(conteos)` no usa OpenCV (recibe el histograma y devuelve la tabla), así que se prueba en la PC con JUnit.
+- **Fotos sin papel** (un teclado, un objeto, un paisaje):
+  - **El problema:** con una foto de un teclado, Mejorado salía casi toda en blanco. Los pasos de arriba suponen que casi toda la imagen es papel.
+    - El paso 1 toma una zona oscura grande (una tecla negra) como si fuera una sombra sobre papel, y la aclara.
+    - En el paso 3, sin papel, la mitad de la imagen no es blanca y el "ruido" sale enorme: el punto blanco quedaba en **−14** con el teclado (y en −170 con una foto de noche). Todo lo que pasaba de ese número salía blanco, o sea, todo.
+  - **El arreglo:** `curvaParaPapel` devuelve `null` si el punto blanco da menos de 200 (`BLANCO_MINIMO_PAPEL`). En ese caso, `aplicar` usa la foto **sin** corregir la luz: la misma nitidez y una curva recta (`curvaParaFoto`) que estira el contraste entre el 0,5% más oscuro y el 0,5% más claro. Queda como Escala, pero más nítida y con más contraste.
+  - **Los documentos no cambian:** todos los de prueba dan un punto blanco entre 228 y 252, así que siguen el camino de siempre. Se comprobó en el emulador que el registro civil y el papel reciclado salen **idénticos píxel por píxel** a la versión anterior.
+  - Si una imagen es pareja (una pared lisa), `curvaParaFoto` igual deja 40 niveles entre el negro y el blanco, para no dividir por cero ni dejarla negra.
+- `curvaParaPapel(conteos)` y `curvaParaFoto(conteos)` no usan OpenCV (reciben el histograma y devuelven la tabla), así que se prueban en la PC con JUnit. Las dos usan `percentiles(conteos)`, que devuelve una **función**: se le pasa una fracción (0,5 para la mitad) y responde el valor del histograma.
 - **Resultados con el documento de prueba:** papel de 194 a 255 de brillo (de 171 a 255 dentro de la sombra), etiquetas grises a ~140 (se leen), texto negro a ~3. En papel reciclado simulado, el grano queda como puntitos gris muy claro, no negros como en el antiguo B/N.
 - **Peso:** ~1 MB por página (JPEG 90, igual que Color y Escala). Fax sigue siendo el más liviano.
 - **Velocidad:** en el emulador fue más rápido que Fax; no usa manchas conectadas ni cortes locales, que es lo más costoso de Fax.
 
-**`Filtros.kt`** — `previsualizar(bitmap, filtro)` arma la vista previa de la pantalla de recorte:
-- **Color:** devuelve el mismo Bitmap, sin copiarlo.
-- **Escala:** `Utils.bitmapToMat` → `cvtColor(COLOR_RGBA2GRAY)` → de vuelta a Bitmap con `matToBitmap`.
-- **Fax** y **Mejorado:** además aplican `BlancoYNegro.aplicar()` o `Mejorado.aplicar()`, los mismos de la página final, sobre la foto reducida (~1600 px). Como la foto todavía no está recortada, lo que hay alrededor de la hoja también sale con el filtro.
-- El Bitmap del resultado se crea con el tamaño que devolvió el filtro (`rgba.cols()` x `rgba.rows()`), no con el de la foto: con una imagen importada pequeña, Fax la devuelve agrandada (ver `agrandarSiEsPequena`), y así la vista previa se ve igual que la página final. Como se agranda en la misma proporción, las esquinas (guardadas de 0 a 1) siguen en su sitio.
-- Se usa un `when (filtro)`: cada filtro tiene su rama, y `else` cubre Escala.
+**`Filtros.kt`** — `miniaturas(imagen, esquinas)` arma las 4 miniaturas de la tira de la pantalla de filtros:
+1. Endereza la foto **reducida** del recorte con `ProcesadorPagina.enderezar` (la misma cuenta que la página final, pero sobre ~2000 px en vez de 12 MP).
+2. La reduce a 600 px (`INTER_AREA`) y la pasa a gris.
+3. Le aplica cada filtro: Color tal cual, Escala en gris, Fax con `BlancoYNegro.aplicar()` y Mejorado con `Mejorado.aplicar()`, los mismos de la página final.
+4. Cada resultado se reduce a 240 px y se convierte a Bitmap.
+- `Filtro.entries.associateWith { ... }` arma un `Map<Filtro, Bitmap>`: recorre los 4 filtros y a cada uno le asocia lo que devuelve la lambda.
+- `aMiniaturaYLiberar` libera el `Mat` del filtro apenas se convierte, aunque falle (`try`/`finally`).
+- Tarda una fracción de segundo; la página grande es lo que más tarda, por eso se arma primero.
 
 **`ProcesadorPagina.kt`**
 - Todo se hace con `Mat` (memoria nativa) en vez de Bitmap, para no agotar la memoria de Java con 12 MP.
@@ -390,6 +407,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - `enderezar()`:
   - Esquinas × tamaño real → `Point`.
   - Ancho de la página = el mayor entre lado superior e inferior; alto = el mayor entre izquierdo y derecho.
+  - Es `internal` (visible en todo el módulo `app`, no solo en este archivo) porque también la usa `Filtros.miniaturas`.
   - `getPerspectiveTransform` (matriz 3x3) + `warpPerspective` con `BORDER_REPLICATE` y la interpolación según el filtro:
     - **Fax:** `INTER_LINEAR`. La cúbica es más lenta y, después de pasar a blanco y negro, la diferencia no se ve.
     - **Color, Escala y Mejorado:** `INTER_CUBIC`. Usa 16 píxeles vecinos en vez de 4 y deja los bordes de las letras más definidos: con fotos reales, el detalle medido (varianza del Laplaciano) sube entre 35% y 80%. Aquí sí se nota, porque la página se guarda tal cual.
@@ -412,9 +430,11 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 |---|---|
 | `paginas` | `mutableStateListOf`: Compose se entera cuando se agrega o quita una página. |
 | `nombreDocumento` | Lo edita el campo de texto de Revisión. |
-| `vistaPrevia`, `esquinas` | Estado de la pantalla de recorte (foto reducida con el filtro y las 4 esquinas). |
+| `vistaPrevia`, `esquinas` | Estado de la pantalla de recorte (foto reducida, sin filtro, y las 4 esquinas). |
 | `sinRecortar` | `true` si las esquinas son las 4 puntas de la foto. No se guarda: se calcula cada vez que se lee (`get() = ...`) a partir de `esquinas`, así que Compose también se entera cuando cambia. |
 | `filtro` | Filtro elegido; empieza en **Mejorado** y se conserva entre páginas. |
+| `paginaFiltrada` | La página final con el filtro, cargada en grande para la pantalla de filtros. |
+| `miniaturasFiltros` | `Map<Filtro, Bitmap>` con las 4 miniaturas de la tira; vacío mientras se calculan. |
 | `ocupado` | `true` mientras corre una tarea; la UI desactiva botones y muestra un indicador de carga. |
 | `mensajeError` | Se muestra como Toast desde `NavegacionApp`. |
 | `pdfRecienCreado` | Para resaltar el PDF en Inicio. |
@@ -428,18 +448,21 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   2. Guarda las demás en una cola privada (`fotosImportadas`, una `ArrayDeque`).
   3. Llama a `alListo()` (navega al recorte) y carga la primera con `mostrarFoto`.
   - Todo pasa dentro del mismo `ejecutar`, así `ocupado` sigue en `true` hasta que la primera foto está lista y el recorte muestra el indicador de carga, no "La foto ya no está disponible".
-- `aceptarPagina` guarda la página y, si queda alguna foto en la cola, carga la siguiente en vez de navegar. Solo cuando la cola está vacía llama a `alTerminar()` (volver a la cámara o ir a Revisión).
+- **Filtros:**
+  - `prepararFiltros()` (al tocar Siguiente en el recorte) borra lo de la visita anterior y, en un solo `ejecutar`, arma la página con el filtro actual (`mostrarFiltro`) y después las miniaturas.
+  - `mostrarFiltro` busca primero en `borradores` (un `Map<Filtro, PaginaEscaneada>`, privado). Si ese filtro no se procesó todavía, llama a `ProcesadorPagina.procesar` y guarda el resultado ahí. Después carga la página en grande con `cargarHasta(..., 4096)`.
+  - `elegirFiltro(nuevo)` cambia `filtro` de inmediato (la miniatura se marca al instante) y procesa en el fondo; mientras tanto se sigue viendo la página anterior con el indicador de carga. Si falla, el `finally` devuelve `filtro` al que se está viendo (`filtroMostrado`), así lo marcado y lo que se ve nunca quedan distintos.
+  - `volverAlRecorte()` ("atrás" en filtros) borra los borradores, porque al cambiar los puntos o el giro ya no sirven.
+- `aceptarPagina(alTerminar, alSiguienteFoto)` toma el borrador del filtro que se está viendo (ya procesado: no hay que esperar otra vez), lo agrega a `paginas` y borra los demás borradores y la foto original. Si queda alguna foto en la cola, la carga con `mostrarFoto` y llama a `alSiguienteFoto()` (volver al recorte); si no, llama a `alTerminar()` (volver a la cámara o ir a Revisión).
 - `omitirFoto` borra la foto actual y pasa a la siguiente; si no queda ninguna, vuelve a la cámara.
 - `descartarFoto` (Repetir o "atrás" en el recorte) y `cargarFoto` (foto nueva de la cámara) **cancelan** la importación: borran las fotos que esperaban en la cola.
-- `mostrarFoto(foto)` es una función `suspend` con lo que antes hacía `cargarFoto` por dentro (reducir, detectar bordes, aplicar el filtro). La usan la cámara, la importación, Siguiente y Omitir.
-- `cargarFoto` revisa al terminar si el usuario ya descartó esa foto; si es así, ignora el resultado. Guarda la foto reducida sin filtro en `vistaPreviaOriginal`.
-- `elegirFiltro(nuevo)` vuelve a calcular la vista previa desde `vistaPreviaOriginal` (`mostrarConFiltro`). Si mientras tanto el usuario cambió otra vez de filtro o de foto, el resultado viejo se ignora.
+- `mostrarFoto(foto)` es una función `suspend` con lo que antes hacía `cargarFoto` por dentro (reducir y detectar bordes). La usan la cámara, la importación, "Siguiente foto" y Omitir. Al terminar revisa si el usuario ya descartó esa foto; si es así, ignora el resultado.
 - `cargarParaVer(pagina)`: función `suspend` que carga la página a ~1500-3000 px para el visor con zoom (en un hilo de E/S).
 - `init { ... }`: al crearse el ViewModel (cuando se abre la app) vacía `files/sesion` y `cache/capturas` en un hilo de E/S. Si Android cerró la app a mitad de un escaneo, las fotos de ese documento no quedan olvidadas en el celular.
 - `crearPdf` mide el tiempo con `SystemClock.elapsedRealtime()` (un reloj que no cambia si el usuario ajusta la hora) y completa la espera mínima con `delay(...)`. Si el tiempo ya pasó, el número es negativo y `delay` no espera nada.
 - `cambiarEsquinas(nuevas)` reemplaza la lista completa. El editor arma siempre una **lista nueva** (`toMutableList().also { ... }` o la que devuelve `moverLado`) en vez de modificar la actual, para que Compose detecte el cambio.
 - **Rotar** (`girar(horario)`):
-  - En un hilo de fondo gira la foto reducida (`vistaPreviaOriginal`) y también la que tiene el filtro (`vistaPrevia`), así no hay que volver a calcular el filtro. Con Color las dos son el **mismo** Bitmap (`===`) y se gira una sola vez.
+  - En un hilo de fondo gira la foto reducida (`vistaPrevia`). Si mientras tanto cambió la foto (`vistaPrevia !== original`), no hace nada.
   - Gira las esquinas con `GeometriaRecorte.girar` y suma los grados en `giro` (90 a la derecha, 270 a la izquierda, siempre `% 360`). `aceptarPagina` le pasa ese `giro` a `ProcesadorPagina`.
   - Al cargar otra foto, `giro` vuelve a 0.
 - **Sin recortar** (`alternarSinRecortar`): guarda las esquinas actuales en `esquinasRecortadas` y pone `SIN_RECORTE`. Al tocar **Recortar** las devuelve (si no hay, usa el rectángulo por defecto). Rotar también gira las guardadas.
@@ -448,7 +471,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 
 ### 5.6 `ui/`
 
-**`navegacion/NavegacionApp.kt`** — `NavHost` con 5 rutas: `bienvenida` (la primera, `startDestination`), `inicio`, `camara`, `recorte` y `revision`. La pila funciona como la de las Activities:
+**`navegacion/NavegacionApp.kt`** — `NavHost` con 6 rutas: `bienvenida` (la primera, `startDestination`), `inicio`, `camara`, `recorte`, `filtros` y `revision`. La pila funciona como la de las Activities:
 
 | Acción | Pila resultante |
 |---|---|
@@ -456,8 +479,12 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Escanear | `inicio, camara` |
 | Tomar foto | `inicio, camara, recorte` |
 | Importar | igual: `inicio, camara, recorte`. Se navega **después** de copiar las fotos, desde el `alListo` que recibe `importarFotos`. Mientras se copian, la cámara desactiva sus botones y "atrás" (`importando = escaner.ocupado`). |
-| Siguiente / Omitir (fotos importadas) | se queda en `recorte` y carga la siguiente foto |
-| Repetir / Otra página | `popBackStack()` → `inicio, camara` |
+| Siguiente (en el recorte) | `escaner.prepararFiltros()` + `navigate(filtros) { launchSingleTop = true }` → `inicio, camara, recorte, filtros` |
+| Atrás en Filtros | `escaner.volverAlRecorte()` + `popBackStack()` → `inicio, camara, recorte` (los puntos siguen como estaban) |
+| Siguiente foto (fotos importadas) | carga la siguiente y `popBackStack()` → vuelve a `recorte` con la foto nueva |
+| Omitir (fotos importadas) | se queda en `recorte` y carga la siguiente foto |
+| Repetir | `popBackStack()` → `inicio, camara` |
+| Otra página | `popBackStack(camara, inclusive = false)` → `inicio, camara` (saca de la pila el recorte y los filtros) |
 | Listo (`irARevision`) | `navigate(revision) { popUpTo(inicio) }` → `inicio, revision` |
 | Agregar desde Revisión | `inicio, revision, camara` |
 | Atrás en Cámara con páginas | va a Revisión (para no perderlas) |
@@ -535,10 +562,17 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - **Con fotos importadas** (`escaner.importacion != null`):
   - El título dice "Foto n de N".
   - "Repetir" se cambia por **Omitir** (no tiene sentido "repetir" una foto de la galería).
-  - Si quedan más fotos, en vez de "Otra página" y "Listo" hay un solo botón, **Siguiente**; `return@Row` sale del bloque de la fila antes de dibujar los otros dos.
 - `BackHandler` ignora "atrás" mientras se procesa, para no perder la página.
-- Debajo de la foto, una fila con **Rotar a la izquierda**, **Rotar a la derecha** y **Sin recortar / Recortar** (`HerramientaRecorte`: ícono arriba y texto abajo, como en la referencia). Cada una ocupa un tercio (`Modifier.weight(1f)`) y el texto puede ir en dos renglones. Se ven más claras y no responden mientras se procesa.
-- Fila de `FilterChip` (Color, Escala, Fax, Mejorado) entre esa fila y los botones; se desactivan mientras se procesa.
+- Abajo, una sola fila como en la referencia: **Rotar a la izquierda**, **Rotar a la derecha**, **Sin recortar / Recortar** (`HerramientaRecorte`: ícono arriba y texto abajo, cada una con `Modifier.weight(1f)` y el texto en hasta dos renglones) y el botón **Siguiente**, que ocupa lo que necesita su texto. Se ven más claras y no responden mientras se procesa.
+- Ya no tiene filtros ni "Otra página"/"Listo": eso pasó a la pantalla de filtros.
+
+**`filtros/PantallaFiltros.kt`** — se elige el filtro mirando la página final:
+- **Arriba:** "Elige un filtro" (o "Foto n de N" con fotos importadas) y la flecha para volver al recorte.
+- **Centro:** `ImagenConZoom` con `escaner.paginaFiltrada`, sobre un fondo gris azulado con esquinas redondeadas, para que se vea el borde de una hoja blanca. Mientras se procesa, el indicador de carga se dibuja **encima** de la página anterior. El zoom no se reinicia al cambiar de filtro: se puede comparar el mismo pedazo ampliado con cada filtro.
+- **Tira de filtros** (`TiraFiltros` y `OpcionFiltro`): 4 miniaturas del mismo ancho (`weight(1f)`), recortadas desde arriba (`ContentScale.Crop` + `Alignment.TopCenter`) para que se vea el título de la hoja. La elegida tiene un borde azul más grueso y el nombre en azul.
+  - `selectable(role = Role.RadioButton)` dentro de un `selectableGroup()`: TalkBack las lee como opciones de las que se elige una, igual que botones de radio.
+- **Botones:** **Otra página** y **Listo**, o solo **Siguiente foto** si quedan fotos importadas (`return@Row` sale del bloque de la fila antes de dibujar los otros dos). Se activan cuando la página ya está lista.
+- `BackHandler` ignora "atrás" mientras se procesa.
 
 **`recorte/EditorEsquinas.kt`**
 - **Truco del `aspectRatio`:** la caja tiene la misma proporción que la foto, así la imagen la llena exactamente y las coordenadas de la caja coinciden con las de la foto.
@@ -570,6 +604,9 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 **`revision/VisorPagina.kt`** — la página en pantalla completa para revisar si quedó bien:
 - `Dialog` con `usePlatformDefaultWidth = false` (ocupa toda la pantalla); "atrás" lo cierra.
 - `produceState`: carga la imagen en segundo plano (`escaner.cargarParaVer`) y mientras tanto muestra un indicador de carga.
+- El zoom es `ImagenConZoom` (en `componentes/`), el mismo de la pantalla de filtros.
+
+**`componentes/ImagenConZoom.kt`** — imagen que se agranda:
 - **Zoom:** `detectTransformGestures` entrega el centro del pellizco, el desplazamiento y el factor de zoom. La imagen se dibuja con `graphicsLayer` (`scaleX/scaleY` + `translationX/Y`, origen arriba a la izquierda). La fórmula `desplazamiento = (desp + centro / escalaAnterior) - (centro / escalaNueva + paneo / escalaAnterior)` mantiene fijo el punto bajo los dedos.
 - **Doble toque** (`detectTapGestures`): acerca 3x en el punto tocado o vuelve a 1x.
 - `limitar()` impide arrastrar la imagen fuera de la pantalla. Zoom máximo: 6x.
@@ -609,9 +646,9 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Color | Valor | Dónde se usa |
 |---|---|---|
 | `AzulCristalClaro` → `AzulCristalMedio` → `AzulCristalOscuro` | `#A8CCFF` → `#6E9DF3` → `#3C72DD` | `BotonCristal` (Cerrar). |
-| `PistaDeslizador` | `#DCE8F4` | Pista de la barra "Desliza para escanear" (la perilla usa `DegradadoBoton`). |
+| `PistaDeslizador` | `#DCE8F4` | Pista de la barra "Desliza para escanear" (la perilla usa `DegradadoBoton`) y fondo de la página y de las miniaturas en Filtros. |
 | `AzulBotonClaro` → `AzulBotonMedio` → `AzulBotonOscuro` | `#86B7FF` → `#4C7DE6` → `#1F4FD8` | Degradado de `BotonDegradado` y de la perilla para deslizar. `AzulBotonOscuro` también es el `primary` del tema (filtro elegido, textos de los diálogos, indicadores de carga). |
-| `AzulSuaveClaro` → `AzulSuaveOscuro` | `#F3F7FF` → `#DCE7FF` | Degradado de `BotonSuave` y fondo del filtro elegido (`secondaryContainer`). |
+| `AzulSuaveClaro` → `AzulSuaveOscuro` | `#F3F7FF` → `#DCE7FF` | Degradado de `BotonSuave`. `AzulSuaveOscuro` también es el `secondaryContainer` del tema. |
 | `Naranja` | `#E67E22` | Marco y puntos de la pantalla de recorte. |
 | `AzulBotonOscuro` → `AzulTarjetaMedio` → blanco | `#1F4FD8` → `#3A6AE0` → `#FFFFFF` | Degradado de las tarjetas de PDF en Inicio. |
 | `TextoPrincipal`, `TextoSecundario` | `#1F2937`, `#64748B` | Títulos y textos grises. |
@@ -703,7 +740,8 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
   - contra el borde de la foto, el lado se detiene sin torcerse;
   - `puntoMedio` cae en la mitad del lado;
   - `girar` deja las esquinas en el mismo orden que `ordenarEsquinas`, y girar a la derecha y luego a la izquierda (o 4 veces a la derecha) deja todo como estaba.
-- `Mejorado.calcularCurva`: el papel queda blanco, lo más oscuro queda negro, los grises quedan en medio y la curva nunca baja; y una página sin texto no rompe el cálculo.
+- `Mejorado.curvaParaPapel`: el papel queda blanco, lo más oscuro queda negro, los grises quedan en medio y la curva nunca baja; una página sin texto no rompe el cálculo; y una foto sin papel (histograma parejo) devuelve `null`.
+- `Mejorado.curvaParaFoto`: estira el contraste sin quemar (el 40 queda negro, el 180 blanco y el 110 en la mitad), y una imagen pareja no sale negra.
 - `ImportadorFotos.muestreoPara`: una foto de 12 o 16 MP no se reduce; una de 50 MP se reduce a la mitad y una de 108 MP a la cuarta parte.
 - `limpiarNombre` con caracteres prohibidos, con nombre vacío, con caracteres invisibles o de control y con puntos al inicio.
 
@@ -720,7 +758,7 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | Constructor primario | `class Repo(private val contexto: Context)` | Campo + constructor + asignación (3 líneas) | `RepositorioDocumentos.kt` |
 | Tipos nulos | `File?` puede ser null; `File` nunca | Cualquier objeto puede ser null | `fotoActual: File?` |
 | Llamada segura | `blancoYNegro?.release()` | `if (blancoYNegro != null) blancoYNegro.release();` | `ProcesadorPagina.kt` |
-| Elvis | `val o = vistaPreviaOriginal ?: return` | `if (o == null) return;` | `EscanerViewModel.kt` |
+| Elvis | `val foto = fotoActual ?: return` | `if (foto == null) return;` | `EscanerViewModel.kt` |
 | Bloque si no es null | `documentoPorBorrar?.let { doc -> ... }` | `if (d != null) { ... }` | `PantallaInicio.kt` |
 | `when` | `when (grados) { 90 -> ...; 180 -> ...; else -> ... }` | `switch`, pero devuelve un valor | `ProcesadorPagina.girar` |
 | `if`/`try` como expresión | `mensaje = try { ... } catch (...) { "error" }` | Variable + asignar en cada rama | `InicioViewModel.kt` |
@@ -739,10 +777,13 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | `private set` | `var ocupado ... private set` | Getter público sin setter público | ViewModels |
 | Clase anónima | `object : ImageCapture.OnImageSavedCallback { ... }` | `new OnImageSavedCallback() { ... }` | `PantallaCamara.kt` |
 | Spread de vararg | `MatOfPoint2f(*arreglo)` | Pasar el arreglo directamente | `DetectorBordes.kt` |
-| Igualdad | `==` compara contenido, `===` compara referencia | `equals()` / `==` | `vistaPreviaOriginal === original` |
+| Igualdad | `==` compara contenido, `===` compara referencia | `equals()` / `==` | `vistaPrevia !== original` |
+| `associateWith` | `Filtro.entries.associateWith { ... }` arma un `Map` con cada elemento como clave | Un `HashMap` y un `for` que hace `put` | `Filtros.miniaturas` |
 | Sin conversión numérica implícita | `Float * Double` da `Double`; hay que convertir a mano | `float` se convierte a `double` solo | `DetectorBordes.kt` (`areaMinima: Double`) |
 | Parámetro sin usar | `{ _, pagina -> ... }` | Darle un nombre cualquiera | `PantallaRevision.kt` |
 | Retorno con etiqueta | `return@ejecutar` | Sale solo de la lambda, no de la función | `EscanerViewModel.kt` |
+| Función que devuelve una función | `fun percentiles(conteos): (Double) -> Int` y luego `percentil(0.5)` | Devolver una `Function<Double, Integer>` y llamar `.apply(0.5)` | `Mejorado.kt` |
+| Tipo que puede ser nulo como respuesta | `fun curvaParaPapel(...): ByteArray?` devuelve `null` si no hay papel | Devolver `null` sin que el compilador obligue a revisarlo | `Mejorado.kt` |
 | Funciones de nivel superior | `fun abrirPdf(...)` fuera de una clase | Método `static` en una clase utilitaria | `AccionesPdf.kt` |
 | `internal` | Visible solo dentro del módulo | Más amplio que package-private | `OpenCv.kt` |
 
@@ -782,8 +823,9 @@ En Java esto sería un `ExecutorService` + `Handler(Looper.getMainLooper())` par
 | `viewModel()` | Obtiene el ViewModel del dueño actual (Activity o destino de navegación). | `NavegacionApp`, `PantallaInicio` |
 | `produceState` | Estado que se llena con una corrutina (por ejemplo, cargar una imagen). | `VisorPagina` |
 | `Dialog` | Ventana encima de la pantalla actual; con `usePlatformDefaultWidth = false` ocupa toda la pantalla. | `VisorPagina` |
-| `detectTransformGestures` / `detectTapGestures` | Pellizcar, arrastrar y doble toque. | `VisorPagina` |
-| `graphicsLayer` | Escala, mueve y cambia la transparencia de lo dibujado sin volver a medir la pantalla (rápido para zoom y animaciones). Si el valor se lee **dentro** de su bloque `{ }`, un cambio solo vuelve a dibujar, sin recomponer. | `VisorPagina`, `LogoAnimado`, `PantallaBienvenida` |
+| `detectTransformGestures` / `detectTapGestures` | Pellizcar, arrastrar y doble toque. | `ImagenConZoom` |
+| `selectable` + `selectableGroup` | Opciones de las que se elige una (como botones de radio), con su significado para TalkBack. | `PantallaFiltros` |
+| `graphicsLayer` | Escala, mueve y cambia la transparencia de lo dibujado sin volver a medir la pantalla (rápido para zoom y animaciones). Si el valor se lee **dentro** de su bloque `{ }`, un cambio solo vuelve a dibujar, sin recomponer. | `ImagenConZoom`, `LogoAnimado`, `PantallaBienvenida` |
 | `Animatable` | Un valor que se anima con `animateTo(...)`, una función `suspend`; varias llamadas seguidas forman una secuencia. | `PantallaBienvenida` |
 | `rememberInfiniteTransition` | Animación que se repite sin fin (ida y vuelta con `RepeatMode.Reverse`). | `DeslizarParaEscanear`, `CapaCreandoPdf` |
 | `AnimatedVisibility` | Mostrar u ocultar algo con animación (`fadeIn`, `fadeOut`). | `PantallaRevision` |
@@ -929,7 +971,8 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **Importar fotos desde la galería** (hasta 20, sin permisos; HEIC, PNG y fotos enormes incluidas).
 - [x] **Fax con imágenes pequeñas:** se agrandan antes de pasar a blanco y negro, para que las letras no salgan empastadas.
 - [x] **8 puntos de ajuste** en el recorte (esquinas y lados), **Rotar** a la izquierda y a la derecha y **Sin recortar**.
-- [ ] Pantalla de filtros aparte, con zoom.
+- [x] **Pantalla de filtros aparte**, con la página final en resolución real, zoom y miniaturas de los 4 filtros.
+- [ ] Deslizadores de brillo y contraste en la pantalla de filtros (opcional, como en la referencia).
 - [ ] Detección de la hoja en vivo en la cámara.
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.

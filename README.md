@@ -284,6 +284,11 @@ Con 8 fotos reales, el método 1 encontraba la hoja en 1. Con el método 2 tambi
 
 **`BlancoYNegro.kt`** (filtro **Fax**) — convierte la página (en gris) a blanco y negro puro. Se ajustó con fotos reales del Moto g22 (papel blanco) y del OPPO A60 (papel reciclado, sombras y luz de noche):
 
+0. **`agrandarSiEsPequena`:** si el lado mayor de la página mide menos de 2000 px (`LADO_MINIMO`), primero se agranda con `resize` e `INTER_CUBIC` hasta llegar a 2000. Pasa con las **imágenes importadas pequeñas**, como un JPG de WhatsApp o una captura de pantalla.
+   - **Por qué:** en una imagen chica, una letra pequeña mide unos pocos píxeles; sus huecos (el centro de la "e" o la "a") miden 1 píxel y son grises. Al pasar a blanco y negro, cada píxel queda **todo** negro o **todo** blanco: los huecos se rellenaban y las letras salían empastadas y gruesas, con los bordes en escalones. La interpolación cúbica reparte cada píxel en varios, con un degradado suave en los bordes, y el corte en blanco y negro se hace sobre ese degradado.
+   - **Resultado** con una cita médica de 440x600 px: antes, las etiquetas pequeñas eran manchas ilegibles; ahora se leen y los bordes salen lisos. Las letras quedan algo más gruesas que en el original, igual que en las fotos de la cámara.
+   - Las fotos de la cámara (4000x3000) y su vista previa (2000x1500) ya pasan de 2000, así que **no cambian**. Se comprobó: el documento de prueba de 2600x3600 sale idéntico, píxel por píxel.
+   - Si se agranda, `aplicar` devuelve la página agrandada (más grande que la que recibió). En el `finally` se libera la copia agrandada solo si es otra (`gris !== original`; `!==` compara si son el **mismo objeto**, como `!=` entre objetos en Java).
 1. **`Iluminacion.estimarFondo`:** reduce la página a 256 px y aplica un **cierre morfológico 9x9** (`MORPH_CLOSE`, que es `dilate` y luego `erode`). El texto desaparece porque es más delgado que 9 px, pero el borde de una sombra queda en su sitio. Después aplica un `GaussianBlur` suave (σ=3). Además, el fondo nunca baja del 25% del brillo máximo (`PISO_FONDO`), para que una zona muy oscura, como la mesa o un gancho metálico, no se "aclare" hasta parecer papel.
 2. **`Iluminacion.normalizar`:** `Core.divide(gris, fondo, 255)` divide cada píxel por su fondo, así el papel queda en ~255 en toda la hoja aunque tenga sombras.
 3. **`GaussianBlur 3x3`:** suaviza un poco la textura del papel.
@@ -363,6 +368,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - **Color:** devuelve el mismo Bitmap, sin copiarlo.
 - **Escala:** `Utils.bitmapToMat` → `cvtColor(COLOR_RGBA2GRAY)` → de vuelta a Bitmap con `matToBitmap`.
 - **Fax** y **Mejorado:** además aplican `BlancoYNegro.aplicar()` o `Mejorado.aplicar()`, los mismos de la página final, sobre la foto reducida (~1600 px). Como la foto todavía no está recortada, lo que hay alrededor de la hoja también sale con el filtro.
+- El Bitmap del resultado se crea con el tamaño que devolvió el filtro (`rgba.cols()` x `rgba.rows()`), no con el de la foto: con una imagen importada pequeña, Fax la devuelve agrandada (ver `agrandarSiEsPequena`), y así la vista previa se ve igual que la página final. Como se agranda en la misma proporción, las esquinas (guardadas de 0 a 1) siguen en su sitio.
 - Se usa un `when (filtro)`: cada filtro tiene su rama, y `else` cubre Escala.
 
 **`ProcesadorPagina.kt`**
@@ -851,6 +857,7 @@ El corte local compara cada píxel con la tinta y el papel de su alrededor. Con 
 - **Lápiz muy suave sobre papel con mucho grano** (kraft): ahí se exige un núcleo más oscuro, y un trazo muy claro puede borrarse completo. Bajar `VECES_RUIDO_NUCLEO` lo recupera a cambio de más motas.
 - **Motas realmente oscuras** (una fibra negra, una gota de tinta) se conservan, porque son tan oscuras como la tinta.
 - **Fotos o dibujos** dentro de la hoja se ven como alto contraste, no como fotografía.
+- **Imágenes importadas pequeñas** (por ejemplo, un JPG de WhatsApp): Fax las agranda antes de pasar a blanco y negro, así que se leen bien, pero no puede recuperar el detalle que la imagen no tiene. Las letras salen algo más gruesas que en el original. Para documentos digitales, **Mejorado** o **Escala** los dejan más parecidos al original.
 
 ### Velocidad en el Moto g22
 
@@ -884,6 +891,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **Filtros Color y Gris de vuelta**, en resolución completa e interpolación cúbica.
 - [x] **Filtro Mejorado** (corrige la luz sin borrar el texto gris), por defecto. Nombres nuevos: Color, Escala, Fax y Mejorado.
 - [x] **Importar fotos desde la galería** (hasta 20, sin permisos; HEIC, PNG y fotos enormes incluidas).
+- [x] **Fax con imágenes pequeñas:** se agrandan antes de pasar a blanco y negro, para que las letras no salgan empastadas.
 - [ ] 8 puntos de ajuste en el recorte, rotar y "Sin recortar".
 - [ ] Pantalla de filtros aparte, con zoom.
 - [ ] Detección de la hoja en vivo en la cámara.

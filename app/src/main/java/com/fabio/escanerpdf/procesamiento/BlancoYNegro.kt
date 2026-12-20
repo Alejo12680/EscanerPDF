@@ -23,8 +23,10 @@ object BlancoYNegro {
     private const val PAPEL_MINIMO = 0.15f
     private const val VECES_RUIDO_NUCLEO = 24.0
     private const val DIVISOR_MARGEN_NUCLEO = 100
+    private const val LADO_MINIMO = 2000.0
 
-    fun aplicar(gris: Mat): Mat {
+    fun aplicar(original: Mat): Mat {
+        val gris = agrandarSiEsPequena(original)
         val fondo = Iluminacion.estimarFondo(gris)
         val normalizada = Mat()
         val corte = Mat()
@@ -50,6 +52,7 @@ object BlancoYNegro {
             Imgproc.medianBlur(resultado, resultado, 3)
             return resultado
         } finally {
+            if (gris !== original) gris.release()
             fondo.release()
             normalizada.release()
             corte.release()
@@ -59,6 +62,14 @@ object BlancoYNegro {
             conContraste.release()
             oscuros.release()
         }
+    }
+
+    private fun agrandarSiEsPequena(gris: Mat): Mat {
+        val escala = LADO_MINIMO / max(gris.cols(), gris.rows())
+        if (escala <= 1.0) return gris
+        val agrandada = Mat()
+        Imgproc.resize(gris, agrandada, Size(), escala, escala, Imgproc.INTER_CUBIC)
+        return agrandada
     }
 
     private fun conservarConNucleo(negro: Mat, normalizada: Mat, ruidoPagina: Double, conservado: Mat) {

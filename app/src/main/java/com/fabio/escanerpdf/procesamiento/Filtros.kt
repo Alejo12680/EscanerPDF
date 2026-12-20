@@ -24,7 +24,7 @@ object Filtros {
                 else -> gris
             }
             Imgproc.cvtColor(filtrada, rgba, Imgproc.COLOR_GRAY2RGBA)
-            val resultado = createBitmap(imagen.width, imagen.height)
+            val resultado = createBitmap(rgba.cols(), rgba.rows())
             Utils.matToBitmap(rgba, resultado)
             return resultado
         } finally {

@@ -2,7 +2,7 @@ package com.fabio.escanerpdf
 
 import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.datos.Punto
-import com.fabio.escanerpdf.datos.RepositorioDocumentos
+import com.fabio.escanerpdf.datos.OrganizadorCarpetas
 import com.fabio.escanerpdf.procesamiento.DetectorBordes
 import com.fabio.escanerpdf.procesamiento.DetectorHojaClara
 import com.fabio.escanerpdf.procesamiento.GeometriaRecorte
@@ -229,23 +229,23 @@ class LogicaPuraTest {
 
     @Test
     fun limpiarNombre_reemplazaCaracteresProhibidos() {
-        assertEquals("Tarea_ 1_2", RepositorioDocumentos.limpiarNombre("  Tarea: 1/2 "))
+        assertEquals("Tarea_ 1_2", OrganizadorCarpetas.limpiarNombre("  Tarea: 1/2 "))
     }
 
     @Test
     fun limpiarNombre_vacio_usaNombrePorDefecto() {
-        assertEquals("Documento", RepositorioDocumentos.limpiarNombre("   "))
+        assertEquals("Documento", OrganizadorCarpetas.limpiarNombre("   "))
     }
 
     @Test
     fun limpiarNombre_quitaCaracteresInvisiblesYDeControl() {
-        assertEquals("Notasfdp.exe", RepositorioDocumentos.limpiarNombre("Notas‮fdp.exe"))
-        assertEquals("Tarea final", RepositorioDocumentos.limpiarNombre("Tarea\u0000\n final​"))
+        assertEquals("Notasfdp.exe", OrganizadorCarpetas.limpiarNombre("Notas‮fdp.exe"))
+        assertEquals("Tarea final", OrganizadorCarpetas.limpiarNombre("Tarea\u0000\n final​"))
     }
 
     @Test
     fun limpiarNombre_sinPuntosAlInicio() {
-        assertEquals("oculto", RepositorioDocumentos.limpiarNombre(" ..oculto"))
-        assertEquals("Documento", RepositorioDocumentos.limpiarNombre(".."))
+        assertEquals("oculto", OrganizadorCarpetas.limpiarNombre(" ..oculto"))
+        assertEquals("Documento", OrganizadorCarpetas.limpiarNombre(".."))
     }
 }

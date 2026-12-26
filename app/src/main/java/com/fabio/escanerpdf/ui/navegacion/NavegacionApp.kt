@@ -67,8 +67,8 @@ fun NavegacionApp() {
                     actividad?.finishAndRemoveTask()
                     Process.killProcess(Process.myPid())
                 },
-                alEscanear = {
-                    escaner.nuevoDocumento()
+                alEscanear = { carpeta ->
+                    escaner.nuevoDocumento(carpeta)
                     navController.navigate(Rutas.CAMARA)
                 },
             )

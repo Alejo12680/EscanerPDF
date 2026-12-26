@@ -76,6 +76,8 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     var pdfRecienCreado by mutableStateOf<File?>(null)
         private set
+    var carpetaDestino by mutableStateOf<String?>(null)
+        private set
     var estadoPdf by mutableStateOf(EstadoCreacionPdf.ESPERANDO)
         private set
 
@@ -86,8 +88,9 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         }
     }
 
-    fun nuevoDocumento() {
+    fun nuevoDocumento(carpeta: String?) {
         descartarDocumento()
+        carpetaDestino = carpeta
         nombreDocumento = nombrePorDefecto()
         pdfRecienCreado = null
         estadoPdf = EstadoCreacionPdf.ESPERANDO
@@ -302,12 +305,13 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         if (paginas.isEmpty() || estadoPdf != EstadoCreacionPdf.ESPERANDO) return
         val paginasDelPdf = paginas.toList()
         val nombre = nombreDocumento
+        val carpeta = carpetaDestino
         estadoPdf = EstadoCreacionPdf.CREANDO
         ejecutar("No se pudo crear el PDF") {
             try {
                 val inicio = SystemClock.elapsedRealtime()
                 val archivo = withContext(Dispatchers.IO) {
-                    repositorio.archivoParaNuevoPdf(nombre).also { destino ->
+                    repositorio.archivoParaNuevoPdf(nombre, carpeta).also { destino ->
                         GeneradorPdf.crear(contexto, paginasDelPdf, destino)
                         PortadasPdf.guardar(
                             Carpetas.portadas(contexto),

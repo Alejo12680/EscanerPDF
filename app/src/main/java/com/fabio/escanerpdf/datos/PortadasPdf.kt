@@ -52,10 +52,10 @@ object PortadasPdf {
         escribir(File(carpeta, nombre), portada)
     }
 
-    fun preparar(carpeta: File, documentos: List<DocumentoPdf>) {
-        val vigentes = documentos.map(::nombre).toSet()
+    fun preparar(carpeta: File, todos: List<DocumentoPdf>, visibles: List<DocumentoPdf>) {
+        val vigentes = todos.map(::nombre).toSet()
         carpeta.listFiles()?.filter { it.name !in vigentes }?.forEach { it.delete() }
-        for (documento in documentos.take(PRECARGADAS)) {
+        for (documento in visibles.take(PRECARGADAS)) {
             val nombre = nombre(documento)
             if (enMemoria.get(nombre) != null) continue
             leerDeDisco(File(carpeta, nombre))?.let { enMemoria.put(nombre, it) }

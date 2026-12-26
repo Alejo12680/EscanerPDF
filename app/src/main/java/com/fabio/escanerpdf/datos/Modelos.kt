@@ -41,3 +41,20 @@ data class PortadaPdf(
     val imagen: Bitmap,
     val paginas: Int,
 )
+
+enum class ColorCarpeta(val etiqueta: String) {
+    AZUL("Azul"),
+    TURQUESA("Turquesa"),
+    VERDE("Verde"),
+    MORADO("Morado"),
+    NARANJA("Naranja"),
+    ROJO("Rojo"),
+    GRIS("Gris"),
+}
+
+data class CarpetaPdf(
+    val nombre: String,
+    val cantidadPdfs: Int,
+    val fechaModificacion: Long,
+    val color: ColorCarpeta = ColorCarpeta.AZUL,
+)

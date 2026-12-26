@@ -40,7 +40,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 
 0. **Bienvenida:** al abrir la app aparece el logo sobre un fondo azulado, con una animación corta (la línea roja "escanea" la hoja). Después pasa sola a Inicio.
 
-1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Cada PDF es una tarjeta azul con la **miniatura de su primera página**, el nombre, la fecha, el número de páginas y el tamaño. Tocar la tarjeta **abre** el PDF; el botón redondo de la derecha abre un menú con **Compartir**, **Descargar** (copiar a la carpeta pública) y **Borrar**. Abajo, la barra **"Desliza para escanear"** abre la cámara. Arriba, **Cerrar** cierra la app por completo.
+1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Cada PDF es una tarjeta azul con la **miniatura de su primera página**, el nombre, la fecha, el número de páginas y el tamaño. Tocar la tarjeta **abre** el PDF; el botón redondo de la derecha abre un menú con **Compartir**, **Descargar** (copiar a la carpeta pública), **Mover a carpeta** y **Borrar**. **Carpetas:** arriba de la lista está **"Añadir carpeta"**, y debajo las carpetas (con el mismo estilo de tarjeta pero en un azul más claro, un ícono de carpeta y cuántos PDF tienen). Tocar una carpeta la abre en la misma pantalla, con su nombre arriba y una flecha para volver; su menú tiene **Renombrar**, **Cambiar color** (azul, turquesa, verde, morado, naranja, rojo o gris), **Compartir** (todos sus PDF juntos) y **Borrar** (con sus PDF, después de un aviso que dice cuántos son). Al escanear con una carpeta abierta, el PDF nuevo se guarda en ella, y **Descargar** copia a `Descargas/EscanerPDF/<carpeta>`. Abajo, la barra **"Desliza para escanear"** abre la cámara. Arriba, **Cerrar** cierra la app por completo.
 2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Cuando la app encuentra la hoja, la marca **en vivo con un área azul** y aparece "Mantén la cámara fija"; si la hoja sale de la imagen, el área desaparece. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
 3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las ajusta si hace falta (con lupa). Hay **8 puntos**: las 4 esquinas y uno en la mitad de cada lado, que mueve ese lado completo. Abajo están **Rotar a la izquierda**, **Rotar a la derecha**, **Sin recortar** (toma la foto completa; el mismo botón pasa a decir **Recortar** y devuelve los puntos como estaban) y **Siguiente**. Con fotos importadas, el título dice "Foto 2 de 3" y **Omitir** salta la foto.
 4. **Filtros:** la página ya enderezada, en su resolución real, con zoom (pellizcar o tocar dos veces) para ver si quedó nítida o pixelada. Abajo, una tira con 4 miniaturas de la misma página: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) y **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. **Otra página** vuelve a la cámara y **Listo** pasa a Revisión; con fotos importadas, mientras queden más, hay un solo botón: **Siguiente foto**. "Atrás" vuelve al recorte sin perder los puntos.
@@ -60,6 +60,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 | **OpenCV 4.12.0** | Desde la 4.12.0 sus librerías nativas están alineadas a páginas de 16 KB. Con la 4.10.0, un celular con Android 15 y páginas de 16 KB no podría cargar OpenCV, y Android 16 la correría en "modo compatibilidad". |
 | **PdfBox-Android con JPEG incrustado tal cual** (calidad 95 en Fax, 90 en Color, Escala y Mejorado) | El JPEG se mete en el PDF sin descomprimir ni recomprimir (filtro `DCTDecode`): no se pierde calidad y el PDF pesa casi lo mismo que las fotos. Ideal para WhatsApp. |
 | **El PDF se guarda primero en la carpeta privada** | No hace falta ningún permiso. Solo cuando el usuario toca "Descargar" se copia a `Download/EscanerPDF`. |
+| **Carpetas de verdad, sin base de datos** | Cada carpeta es una carpeta dentro de `files/pdfs`. Mover un PDF es renombrar el archivo (instantáneo, sin copiar), no hay una lista aparte que se pueda desordenar, y Compartir, el FileProvider y el paso de datos a un celular nuevo funcionan sin cambios. Un solo nivel: no hay carpetas dentro de carpetas. |
 | **FileProvider para Abrir y Compartir** | Android prohíbe pasar rutas `file://` a otras apps. El FileProvider entrega una URI `content://` con permiso temporal de lectura. |
 | **MVVM** | Las pantallas (Compose) solo dibujan; el estado vive en los ViewModel; el trabajo pesado está en `procesamiento/` y los archivos en `datos/`. |
 | **Íconos como Vector Assets** | Un XML pequeño por ícono, en vez de la librería `material-icons-extended`, que pesa varios MB. |
@@ -92,9 +93,10 @@ app/src/main/
 └── java/com/fabio/escanerpdf/
     ├── MainActivity.kt                Única Activity: carga el tema y la navegación
     ├── datos/
-    │   ├── Modelos.kt                 Punto, Filtro, EstadoCreacionPdf, PaginaEscaneada, DocumentoPdf, PortadaPdf
+    │   ├── Modelos.kt                 Punto, Filtro, EstadoCreacionPdf, PaginaEscaneada, DocumentoPdf, PortadaPdf, CarpetaPdf
     │   ├── Carpetas.kt                Carpetas privadas de la app
-    │   ├── RepositorioDocumentos.kt   Listar, nombrar, borrar, compartir y copiar PDFs
+    │   ├── RepositorioDocumentos.kt   Puerta de entrada a los PDFs: carpetas, compartir y copiar a Descargas
+    │   ├── OrganizadorCarpetas.kt     Carpetas y PDFs en disco (crear, renombrar, mover, borrar, nombres seguros)
     │   ├── PortadasPdf.kt             Miniatura de la primera página y número de páginas de cada PDF
     │   └── ImportadorFotos.kt         Copia las fotos elegidas de la galería a la carpeta privada
     ├── procesamiento/
@@ -112,13 +114,15 @@ app/src/main/
     │   └── GeneradorPdf.kt            Arma el PDF con PdfBox
     ├── viewmodel/
     │   ├── EscanerViewModel.kt        Estado del documento que se está escaneando
-    │   └── InicioViewModel.kt         Lista de PDFs, sus miniaturas y sus acciones
+    │   └── InicioViewModel.kt         Carpetas, lista de PDFs, sus miniaturas y sus acciones
     └── ui/
         ├── navegacion/NavegacionApp.kt   Rutas y pila de pantallas
         ├── bienvenida/PantallaBienvenida.kt  Logo animado al abrir la app
         ├── bienvenida/SonidoBienvenida.kt    Reproduce el sonido del "+" (respeta el modo silencio)
-        ├── inicio/PantallaInicio.kt      Lista de PDFs: tarjetas con miniatura y menú
-        ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir
+        ├── inicio/PantallaInicio.kt      Inicio: carpetas y PDFs, abrir una carpeta, menús y diálogos
+        ├── inicio/Tarjetas.kt            Estilo de vidrio, tarjeta de PDF, tarjeta de carpeta y menú
+        ├── inicio/DialogosCarpeta.kt     Nombre de carpeta, panel "Mover a…" y borrar carpeta
+        ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir (uno o varios PDF)
         ├── camara/PantallaCamara.kt      Permiso, vista previa, hoja en vivo (área azul) y captura
         ├── recorte/PantallaRecorte.kt    Rotar, Sin recortar, Repetir/Omitir y Siguiente
         ├── recorte/EditorEsquinas.kt     Foto con 8 puntos arrastrables (esquinas y lados) y lupa
@@ -132,7 +136,8 @@ app/src/main/
         ├── componentes/LogoAnimado.kt    Logo en capas (la línea roja y el "+" se animan)
         └── theme/                        Colores de la app (azul, naranja) y tipografía
 
-app/src/test/java/com/fabio/escanerpdf/LogicaPuraTest.kt   Pruebas que corren en la PC
+app/src/test/java/com/fabio/escanerpdf/LogicaPuraTest.kt          Pruebas que corren en la PC
+app/src/test/java/com/fabio/escanerpdf/OrganizadorCarpetasTest.kt  Pruebas de las carpetas (en la PC, con carpetas temporales)
 ```
 
 **Regla de dependencias:** `ui` → `viewmodel` → `procesamiento` / `datos`. Nunca al revés: ni `procesamiento` ni `datos` saben que existe Compose.
@@ -143,7 +148,7 @@ app/src/test/java/com/fabio/escanerpdf/LogicaPuraTest.kt   Pruebas que corren en
 
 Seguir este recorrido con el código abierto es la mejor forma de entender la app.
 
-1. **Inicio → Cámara.** En `PantallaInicio` se toca "Escanear". `NavegacionApp` llama a `escaner.nuevoDocumento()` (vacía la sesión anterior) y navega a `camara`.
+1. **Inicio → Cámara.** En `PantallaInicio` se toca "Escanear". `NavegacionApp` llama a `escaner.nuevoDocumento(carpeta)` (vacía la sesión anterior y recuerda la carpeta abierta, o `null` si se está en Inicio) y navega a `camara`.
 2. **Permiso.** `PantallaCamara` revisa el permiso de cámara; si falta, lo pide con `rememberLauncherForActivityResult`.
 3. **Captura.** `tomarFoto()` le pide a CameraX que guarde un JPEG en `cache/capturas/foto_<hora>.jpg`, siempre en vertical. Según el celular, el giro se aplica de dos formas: algunos guardan la foto "acostada" y anotan en el EXIF cuántos grados hay que girarla; otros (como el Moto g22) ya giran los píxeles y dejan el EXIF en 0. La app funciona con ambos porque siempre lee el EXIF.
 4. **Cámara → Recorte.** `alCapturar(foto, hojaEnVivo)` llama a `escaner.cargarFoto(foto, hojaEnVivo)` y navega a `recorte`. `hojaEnVivo` dice si el área azul se veía al tocar el disparador.
@@ -228,6 +233,8 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 - `EstadoCreacionPdf`: `ESPERANDO`, `CREANDO` o `LISTO`. Decide si se ve la capa de espera de Crear PDF y qué dice.
 - `PaginaEscaneada`: archivo JPEG + `ancho` y `alto` (el PDF los necesita para declarar la imagen) + `enEscalaDeGrises` (si el JPEG tiene 1 canal) + `miniatura`.
 - `AvanceImportacion(actual, total)`: en qué foto importada va el recorte ("Foto 2 de 3"); `quedanMas` dice si falta alguna.
+- `CarpetaPdf`: nombre de la carpeta, cuántos PDF tiene, su fecha de modificación y su `color`.
+- `ColorCarpeta`: `enum class` con los 7 colores que se pueden elegir (`AZUL`, `TURQUESA`, `VERDE`, `MORADO`, `NARANJA`, `ROJO`, `GRIS`), cada uno con su `etiqueta`. Aquí solo está el nombre del color; los tonos de verdad (los `Color` de Compose) están en `Tarjetas.kt`, porque la capa de datos no debe depender de la interfaz.
 - `DocumentoPdf`: archivo + nombre, fecha y tamaño **leídos una vez** al listar (si se leyeran del disco en cada redibujo de Compose, la lista sería lenta).
 - `PortadaPdf`: la miniatura de la primera página (`imagen`) y el número de páginas (`paginas`) de un PDF.
 
@@ -237,7 +244,7 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 |---|---|
 | `cache/capturas` | Fotos recién tomadas o importadas; se borran al procesarlas, al omitirlas o al cancelar. |
 | `files/sesion` | Páginas ya procesadas del documento en curso. |
-| `files/pdfs` | PDFs terminados (la única carpeta compartible). |
+| `files/pdfs` | PDFs terminados (la única carpeta compartible). Las carpetas del usuario son subcarpetas de esta: `files/pdfs/Cédulas/cédula majo.pdf`. |
 | `cache/portadas` | Miniaturas de los PDFs para las tarjetas de Inicio (ver `PortadasPdf.kt`). Si Android vacía la caché por falta de espacio, se vuelven a dibujar. |
 
 **`ImportadorFotos.kt`** — trae una foto de la galería a la carpeta privada:
@@ -250,18 +257,32 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
   - Si la imagen tiene transparencia (una captura PNG, por ejemplo), se pinta sobre **blanco**: en JPEG lo transparente saldría negro.
 - Si una foto no se puede leer, se omite y se avisa cuántas fallaron.
 
-**`RepositorioDocumentos.kt`**
-- `listar()`: PDFs de `files/pdfs`, del más nuevo al más viejo.
-- `archivoParaNuevoPdf(nombre)`: usa `limpiarNombre` y `archivoSinRepetir` (agrega ` (2)`, ` (3)`...).
-- `limpiarNombre`:
+**`OrganizadorCarpetas.kt`** — todo lo que toca carpetas y PDFs en el disco. Solo usa `java.io.File`, nada de Android: recibe la carpeta raíz (`files/pdfs`) en el constructor. Por eso se puede probar en la PC con carpetas temporales (ver 5.9).
+- `listar(carpeta)`: PDFs de una carpeta (`null` = Inicio), del más nuevo al más viejo. `listarTodos()`: los de Inicio y los de todas las carpetas.
+- `listarCarpetas()`: las subcarpetas con cuántos PDF tiene cada una, en **orden alfabético** con `Collator`. `Collator` compara como un diccionario: "Álgebra" queda antes que "biología" y esta antes que "Cálculo", sin fijarse en tildes ni mayúsculas. Un orden simple de `String` pondría primero las mayúsculas y al final las letras con tilde.
+- `crearCarpeta(nombre)`: limpia el nombre con `limpiarNombre` (si queda vacío, "Carpeta") y no deja crear una que ya exista, **sin importar mayúsculas** ("cédulas" choca con "Cédulas"). Así tampoco chocan en Descargas, donde Android no distingue mayúsculas. Si algo falla, lanza `IOException` con un mensaje listo para mostrar.
+- `renombrarCarpeta(actual, nombre)`: lo mismo, permitiendo cambiar solo las mayúsculas de la misma carpeta ("tareas" → "Tareas").
+  - Ese caso se hace en **dos pasos**, pasando por un nombre intermedio (`.tareas.renombrando`). En un disco que no distingue mayúsculas (como el de Windows, donde corren las pruebas), renombrar directo de "tareas" a "Tareas" no hace nada. La prueba lo detectó. Si el segundo paso falla, se devuelve el nombre original.
+- `borrarCarpeta(nombre)`: `deleteRecursively()` borra la carpeta con todo lo que tiene.
+- `cambiarColor(nombre, color)`: guarda el color en un archivo oculto **dentro de la carpeta**, `.color`, con el nombre del color (`VERDE`). `colorDe` lo lee al listar; si no existe o trae algo desconocido, la carpeta es `AZUL`.
+  - **Por qué dentro de la carpeta y no en una lista aparte:** al renombrarla, el archivo se va con ella; al borrarla, se borra con ella; y al pasar los datos a un celular nuevo, viaja junto con los PDF. Una lista aparte habría que mantenerla al día en cada una de esas operaciones.
+  - No cuenta como PDF (solo se cuentan los `.pdf`) y nunca se comparte.
+  - Escribir un archivo dentro de una carpeta cambia su fecha de modificación, y la tarjeta mostraría la fecha de hoy. Por eso se guarda la fecha antes y se devuelve con `setLastModified`.
+- `subcarpetas()` ignora las carpetas que empiezan con punto (como la intermedia de un renombrado que se cortó a la mitad). `limpiarNombre` nunca deja un nombre con punto al inicio, así que las del usuario siempre aparecen.
+- `mover(documento, carpeta)`: `renameTo` a la otra carpeta (`null` = Inicio). Como es el mismo disco, no se copia nada: es instantáneo y el archivo conserva su fecha. Si en el destino ya hay un PDF con ese nombre, usa `archivoSinRepetir` (` (2)`, ` (3)`…).
+- `archivoParaNuevoPdf(nombre, carpeta)`: dónde guardar un PDF recién creado. Si la carpeta ya no existe, lo guarda en Inicio en vez de fallar.
+- `carpetaDelArchivo(archivo)`: en qué carpeta está un PDF (`null` si está en Inicio).
+- `limpiarNombre` (en el `companion object`, se usa para PDFs y carpetas):
   1. Quita los caracteres de control (`\p{Cc}`: saltos de línea, el carácter nulo) y los invisibles de formato (`\p{Cf}`), como el que invierte la dirección del texto (U+202E). Con ese carácter, "Notas‮fdp.exe" se **vería** como "Notasexe.pdf": un truco conocido para disfrazar archivos.
-  2. Cambia `\ / : * ? " < > |` por `_`. La `/` es la más importante: sin esto, un nombre como `../algo` podría guardar el archivo fuera de la carpeta de PDFs.
+  2. Cambia `\ / : * ? " < > |` por `_`. La `/` es la más importante: sin esto, un nombre como `../algo` podría guardar el archivo (o crear la carpeta) fuera de la carpeta de PDFs.
   3. Quita espacios y puntos al inicio: un archivo que empieza con punto queda **oculto** en muchos exploradores de archivos.
-  4. Recorta a 80 caracteres y usa "Documento" si queda vacío.
-- `uriCompartible(doc)`: URI `content://` del FileProvider.
-- `guardarEnDescargas(doc)`:
-  - **Android 10+** (`guardarConMediaStore`, marcada con `@RequiresApi(Q)` porque `MediaStore.Downloads` no existe antes): se inserta un registro en MediaStore con `RELATIVE_PATH = Download/EscanerPDF` e `IS_PENDING = 1` (oculto mientras se escribe), se copian los bytes y se pone `IS_PENDING = 0`. Si falla, se borra el registro.
-  - **Android 9 o menos** (`guardarConArchivoDirecto`): copia directa a la carpeta pública y `MediaScannerConnection.scanFile` para que aparezca enseguida en las apps de archivos.
+  4. Recorta a 80 caracteres (`LARGO_MAXIMO_NOMBRE`, que también limita el campo de texto del diálogo) y usa el nombre por defecto si queda vacío: "Documento" para PDFs y "Carpeta" para carpetas (`porDefecto`).
+
+**`RepositorioDocumentos.kt`** — lo que usan los ViewModels. Las operaciones de carpetas y PDFs pasan directo a `OrganizadorCarpetas` (que se crea con `by lazy` la primera vez que se usa). Aquí queda lo que necesita Android:
+- `uriCompartible(doc)`: URI `content://` del FileProvider. `urisDeCarpeta(carpeta)`: las de todos los PDF de una carpeta, para compartirlos juntos.
+- `guardarEnDescargas(doc)`: copia a `Download/EscanerPDF`, o a `Download/EscanerPDF/<carpeta>` si el PDF está en una carpeta (`listOfNotNull` arma la ruta y deja afuera la carpeta cuando es `null`):
+  - **Android 10+** (`guardarConMediaStore`, marcada con `@RequiresApi(Q)` porque `MediaStore.Downloads` no existe antes): se inserta un registro en MediaStore con `RELATIVE_PATH = Download/EscanerPDF/...` e `IS_PENDING = 1` (oculto mientras se escribe), se copian los bytes y se pone `IS_PENDING = 0`. Si falla, se borra el registro. MediaStore crea la subcarpeta solo.
+  - **Android 9 o menos** (`guardarConArchivoDirecto`): crea la carpeta pública con `mkdirs`, copia y llama a `MediaScannerConnection.scanFile` para que aparezca enseguida en las apps de archivos.
 
 **`PortadasPdf.kt`** — la miniatura de cada tarjeta de Inicio, con el número de páginas. Se busca en tres lugares, del más rápido al más lento:
 1. **En memoria** (`LruCache`): instantáneo.
@@ -269,9 +290,9 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 3. **Dibujarla desde el PDF** con `PdfRenderer`: lo más lento, porque tiene que descomprimir la foto completa de la página (en un PDF de 3,5 MB, una foto de 12 MP) solo para sacar una imagen de 150 px. Por eso se hace **una sola vez por PDF**, y el resultado se guarda en disco y en memoria.
 
 - **Al crear un PDF** (`guardar`), la portada ya existe: es la miniatura de la primera página que se ve en Revisión, reducida a 240 px de ancho como máximo (`ANCHO_GUARDADO`). Se guarda de una vez, así el PDF nuevo nunca pasa por el paso 3.
-- **Al abrir Inicio** (`preparar`, desde `InicioViewModel.refrescar`, en el hilo de E/S):
-  - borra de `cache/portadas` las miniaturas de PDFs que ya no existen (borrados o cambiados);
-  - lee del disco las de los primeros 12 PDFs (`PRECARGADAS`, más de los que caben en la pantalla) y las deja en memoria **antes** de mostrar la lista. Así las tarjetas aparecen con su miniatura desde el primer cuadro. En el emulador, leer 5 miniaturas tardó 31 ms.
+- **Al abrir Inicio o una carpeta** (`preparar(carpeta, todos, visibles)`, desde `InicioViewModel.refrescar`, en el hilo de E/S):
+  - borra de `cache/portadas` las miniaturas de PDFs que ya no existen (borrados o cambiados). Revisa **todos** los PDF (`todos`, de Inicio y de todas las carpetas): si solo mirara los que se están mostrando, borraría las miniaturas de los PDF que están en otras carpetas;
+  - lee del disco las de los primeros 12 PDFs que se van a mostrar (`visibles`) (`PRECARGADAS`, más de los que caben en la pantalla) y las deja en memoria **antes** de mostrar la lista. Así las tarjetas aparecen con su miniatura desde el primer cuadro. En el emulador, leer 5 miniaturas tardó 31 ms.
 - **El archivo en disco** guarda el número de páginas y la imagen juntos: `DataOutputStream.writeInt(paginas)` y después la imagen en JPEG de calidad 85 (`compress`). Al leerlo, `DataInputStream.readInt()` y `BitmapFactory.decodeStream()` en el mismo orden.
   - Se escribe primero en un archivo `.tmp` y luego se renombra (`renameTo`). Renombrar es instantáneo: si la app se cierra a mitad de la escritura, queda un `.tmp` incompleto (que `preparar` borra) y nunca una miniatura cortada a la mitad.
   - El nombre del archivo lleva el nombre del PDF, su fecha de modificación y su tamaño (`Recibo_1798305647073_101129.portada`). Si el PDF cambiara, el nombre ya no coincide y se dibuja otra vez.
@@ -498,6 +519,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | `ocupado` | `true` mientras corre una tarea; la UI desactiva botones y muestra un indicador de carga. |
 | `mensajeError` | Se muestra como Toast desde `NavegacionApp`. |
 | `pdfRecienCreado` | Para resaltar el PDF en Inicio. |
+| `carpetaDestino` | La carpeta donde se guardará el PDF (`null` = Inicio). La pone `nuevoDocumento(carpeta)`, Revisión la muestra ("Se guardará en la carpeta «Cédulas»") y `crearPdf` la usa en `archivoParaNuevoPdf`. |
 | `importacion` | `AvanceImportacion` mientras se recortan fotos importadas; `null` con fotos de la cámara. |
 | `estadoPdf` | `ESPERANDO`, `CREANDO` o `LISTO`. Vuelve a `ESPERANDO` si falla la creación o al empezar un documento nuevo (`nuevoDocumento`). Se queda en `LISTO` al navegar a Inicio, para que la capa siga visible mientras Revisión se desvanece. |
 
@@ -527,7 +549,13 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - Al cargar otra foto, `giro` vuelve a 0.
 - **Sin recortar** (`alternarSinRecortar`): guarda las esquinas actuales en `esquinasRecortadas` y pone `SIN_RECORTE`. Al tocar **Recortar** las devuelve (si no hay, usa el rectángulo por defecto). Rotar también gira las guardadas.
 
-**`InicioViewModel.kt`** — `documentos`, `mensaje` (Snackbar), `refrescar`, `borrar`, `guardarEnDescargas` (atrapa `IOException` y `SecurityException`) y `uriCompartible`. Para las miniaturas: `refrescar` llama a `PortadasPdf.preparar` antes de publicar la lista; `portadaGuardada` da la que ya está en memoria (o `null`) y `portada` es una función `suspend` que la busca en disco o la dibuja, en `Dispatchers.IO`.
+**`InicioViewModel.kt`** — `carpetaAbierta` (`null` en Inicio), `carpetas`, `documentos` (los de la carpeta abierta), `mensaje` (Snackbar), `refrescar`, `borrar`, `guardarEnDescargas` (atrapa `IOException` y `SecurityException`) y `uriCompartible`.
+- **Carpetas:** `abrirCarpeta`, `cerrarCarpeta`, `crearCarpeta(nombre, documentoParaMover)` (si viene un PDF, lo mueve a la carpeta recién creada), `renombrarCarpeta`, `cambiarColor`, `borrarCarpeta`, `mover(documento, carpeta)` y `urisDeCarpeta`.
+  - Todas pasan por `ejecutar { ... }`: corre el trabajo en `Dispatchers.IO`, pone en `mensaje` el texto que devuelve ("Se movió…") o el de la `IOException` si falló ("Ya existe una carpeta llamada…") y vuelve a cargar la lista. El trabajo devuelve `String?`: `cambiarColor` devuelve `null` (sin aviso), porque el cambio ya se ve en la tarjeta.
+- `entrar(pdfResaltado)`: la primera vez que se entra, si el PDF recién creado quedó dentro de una carpeta, abre esa carpeta, para que el estudiante vea su PDF nuevo. `iniciado` evita que lo repita al volver de la cámara con "atrás".
+- `refrescar` recuerda qué carpeta estaba abierta cuando empezó; si mientras leía los archivos el usuario cambió de carpeta, descarta el resultado (`if (carpeta != carpetaAbierta) return@launch`). Sin esto, una lista lenta podía aparecer en la carpeta equivocada.
+- `val (listaCarpetas, listaDocumentos) = withContext(...) { ... carpetas to documentos }`: el bloque devuelve un `Pair` y se desarma en dos variables.
+- Para las miniaturas: `refrescar` llama a `PortadasPdf.preparar` antes de publicar la lista; `portadaGuardada` da la que ya está en memoria (o `null`) y `portada` es una función `suspend` que la busca en disco o la dibuja, en `Dispatchers.IO`.
 
 ### 5.6 `ui/`
 
@@ -536,7 +564,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Acción | Pila resultante |
 |---|---|
 | Termina la bienvenida | `navigate(inicio) { popUpTo(bienvenida) { inclusive = true } }` → `inicio` (la bienvenida sale de la pila: "atrás" en Inicio cierra la app y no vuelve a la animación) |
-| Escanear | `inicio, camara` |
+| Escanear | `inicio, camara`. Si hay una carpeta abierta, `escaner.nuevoDocumento(carpeta)` la recuerda para guardar ahí el PDF. |
 | Tomar foto | `inicio, camara, recorte` |
 | Importar | igual: `inicio, camara, recorte`. Se navega **después** de copiar las fotos, desde el `alListo` que recibe `importarFotos`. Mientras se copian, la cámara desactiva sus botones y "atrás" (`importando = escaner.ocupado`). |
 | Siguiente (en el recorte) | `escaner.prepararFiltros()` + `navigate(filtros) { launchSingleTop = true }` → `inicio, camara, recorte, filtros` |
@@ -584,6 +612,16 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - Los valores se leen dentro de `graphicsLayer { }`, no al componer. Así, en cada cuadro de la animación Compose solo redibuja; no vuelve a ejecutar la función completa.
 
 **`inicio/PantallaInicio.kt`**
+- **Inicio y carpetas en la misma pantalla:** no hay una ruta nueva de navegación. Si `carpetaAbierta` es `null` se ven "Añadir carpeta", las carpetas y los PDF sueltos; si no, solo los PDF de esa carpeta.
+  - Con una carpeta abierta, la `TopAppBar` muestra su nombre (un `Text`, con `heading()` para TalkBack) en lugar del logo, y una flecha (`navigationIcon`) para volver.
+  - `BackHandler(enabled = carpetaAbierta != null) { cerrarCarpeta() }`: el botón "atrás" del celular cierra la carpeta. En Inicio el `BackHandler` está apagado (`enabled = false`), así que "atrás" cierra la app como siempre.
+  - **Por qué no otra pantalla:** así "Desliza para escanear", el fondo y los diálogos son los mismos, y el `InicioViewModel` (con las miniaturas en memoria) no se crea de nuevo.
+- **Estados vacíos:** sin PDFs ni carpetas, la portada de siempre (`SinDocumentos`); dentro de una carpeta vacía, `CarpetaVacia` ("Esta carpeta está vacía" y cómo agregar PDFs).
+- **La lista** (`LazyColumn`): en Inicio, primero un `item` con `FilaAnadirCarpeta`, después `items(carpetas)` con `TarjetaCarpeta` y al final `items(documentos)` con `TarjetaDocumento`. Cada elemento tiene una `key` distinta (`"añadir carpeta"`, `"carpeta/Cédulas"`, la ruta del PDF) para que Compose no confunda una carpeta con un PDF al animar o reciclar.
+- **Menús:** `opcionesDe(documento)` y `opcionesDe(carpeta)` arman la lista de `OpcionMenu` de cada tarjeta. Son dos funciones con el mismo nombre y distinto tipo de parámetro (sobrecarga, igual que en Java).
+  - PDF: Compartir, Descargar, **Mover a carpeta** y Borrar.
+  - Carpeta: **Renombrar**, **Cambiar color** (abre `PanelColorCarpeta`), **Compartir** (lee las URIs en segundo plano con `rememberCoroutineScope().launch` y llama a `compartirPdfs`; si está vacía, avisa) y **Borrar**.
+- **Diálogos:** cada uno se muestra mientras su estado no sea `null`: `documentoPorBorrar`, `documentoPorMover` (el panel "Mover a…"), `pedidoNombre` (crear o renombrar) y `carpetaPorBorrar`. En el panel, "Nueva carpeta" cierra el panel y abre el diálogo del nombre con `PedidoNombre.Nueva(documento)`, así la carpeta se crea y el PDF entra en ella de una vez.
 - **Fondo:** un degradado vertical de blanco a gris claro (`FondoInicio`: blanco → `GrisFondoClaro` `#EEF0F5` → `GrisFondoOscuro` `#D6DAE4`), como el de la referencia que eligió el usuario. Se pinta con `Modifier.background(FondoInicio)` en el `Scaffold`, y el `Scaffold` y la `TopAppBar` quedan transparentes (`containerColor = Color.Transparent` y `TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)`): si no, cada uno pintaría su propio blanco encima. Como la tarjeta es transparente al 70%, a través de ella se nota el gris del fondo.
   - Con `containerColor` transparente, el `Scaffold` ya no sabe qué color de texto corresponde, así que se le da a mano: `contentColor = MaterialTheme.colorScheme.onBackground` (el gris oscuro de los textos de la portada sin documentos).
 - `TopAppBar` con el botón **Cerrar** (`BotonCristal`, delgado) en `actions`.
@@ -594,14 +632,26 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - Al ser una imagen, no cambia de tamaño si el usuario agranda la letra del celular. Para un logo es lo deseado.
 - **Escanear** ya no es un botón: es `DeslizarParaEscanear`, puesto en el espacio `bottomBar` del `Scaffold`. El `Scaffold` le resta su alto al contenido, así la lista y la portada nunca quedan tapadas por la barra.
 - **Portada sin documentos** (`SinDocumentos`), al estilo de las pantallas de bienvenida: ilustración, título en negrita ("Escanea tus hojas en segundos"), descripción en gris y una invitación en azul ("Desliza el botón de abajo para empezar"). La ilustración usa `Modifier.weight(1f, fill = false)`: ocupa como máximo el espacio que sobra después de los textos, así que en una pantalla pequeña se achica en vez de empujar el texto fuera de la pantalla.
-- `LaunchedEffect(Unit) { refrescar() }`: recarga la lista cada vez que se entra.
+- `LaunchedEffect(Unit) { entrar(pdfResaltado) }`: recarga la lista cada vez que se entra (y la primera vez abre la carpeta del PDF recién creado).
 - `LaunchedEffect(mensaje)`: muestra el Snackbar cuando hay mensaje nuevo.
 - Permiso de almacenamiento solo si `SDK_INT <= P` (Android 9); se recuerda qué documento se quería guardar (`documentoPorGuardar`) para continuar cuando el usuario responde.
 - Diálogo de confirmación antes de borrar.
+
+**`inicio/Tarjetas.kt`** — las tarjetas de Inicio. Estaban en `PantallaInicio.kt` y se pasaron aquí al crecer con las carpetas.
+- `Modifier.estiloTarjeta(forma)`: **función de extensión**. Le agrega a `Modifier` una función nueva que aplica de una vez todo el estilo de vidrio (sombras, brillo, degradado, reflejo y borde, explicados abajo). La usan la tarjeta de PDF y la de carpeta, así las dos se ven iguales sin repetir nueve líneas. En Java no existe; se haría con un método estático `estiloTarjeta(modifier, forma)`.
+- **Colores de las carpetas:** `ColorCarpeta.tonos` es una **propiedad de extensión**: le agrega a cada color del `enum` su par de tonos (oscuro y claro) con un `when (this)`, sin tocar la clase.
+  - Azul (el de siempre): `AzulBotonOscuro` → `AzulBotonMedio` (`#1F4FD8` → `#4C7DE6`), más claro que el de los PDF (`#0E2A6E` → `#1F4FD8`), así las carpetas se distinguen de un vistazo.
+  - Turquesa `#0A5A72` → `#1580A0`, verde `#0A6248` → `#178A64`, morado `#5B2BC4` → `#8458E8`, naranja `#9C4208` → `#C86418`, rojo `#B4234A` → `#E04A6E` y gris `#374151` → `#5B6576`.
+  - Las carpetas van al 85% de opacidad (`OPACIDAD_CARPETA`) en vez del 70% de los PDF: sus colores son más claros, y con más transparencia el texto blanco se leería mal.
+  - El verde, el naranja y el turquesa se oscurecieron hasta que el texto blanco quedara tan legible como en las tarjetas de PDF: entre 5,4:1 y 4,2:1 donde está el texto. Con los tonos más vivos que se probaron primero bajaban a 3,4:1.
+  - `estiloTarjeta(forma, fondo, colorSombra)`: recibe el degradado y el color de la sombra (por defecto, los de los PDF). La carpeta pasa su propio degradado y su tono oscuro como sombra: una carpeta verde hace sombra verde.
+- **Tarjeta de cada carpeta** (`TarjetaCarpeta`): mismo estilo y tamaño de letra que la de PDF, con el color de la carpeta. En lugar de la miniatura, un ícono de carpeta blanco sobre un cuadrado blanco al 18%; debajo del nombre, "3 PDF · 26 dic 2026" (o "Vacía"). Tocarla la abre (`onClickLabel = "Abrir carpeta"`).
+- `FilaAnadirCarpeta`: el ícono de nueva carpeta en un cuadrado con el degradado de las tarjetas, y el texto "Añadir carpeta" en gris oscuro, sobre el fondo, como en la referencia del usuario.
+- `textoCantidad`: "Vacía", "1 PDF" o "N PDF"; lo usan la tarjeta de carpeta y el panel "Mover a…".
 - **Tarjeta de cada PDF** (`TarjetaDocumento`), una sola fila (`Row`) con esquinas de 20 dp:
   - **Izquierda:** la miniatura de la primera página (`Portada`), de 56x74 dp, blanca, con esquinas de 8 dp y una sombra pequeña (`Modifier.shadow`).
   - **Centro:** el nombre en blanco y en seminegrita (hasta 2 líneas, con `…` si es más largo), la fecha y luego "3 páginas · 393 kB", también en blanco pero con letra más chica. El PDF recién creado muestra una etiqueta **"Recién creado"** en lugar de la fecha: letra blanca sobre una píldora blanca al 22% (`background(..., CircleShape)` entre dos `padding`). Antes era texto azul claro, que sobre la tarjeta más transparente casi no se leía.
-  - **Derecha:** el botón del menú (`MenuDocumento`).
+  - **Derecha:** el botón del menú (`MenuTarjeta`).
   - **Tocar la tarjeta abre el PDF** (`clickable` en toda la fila, con `onClickLabel = "Abrir"` para que TalkBack anuncie la acción "Abrir"). Ya no hay un botón Abrir aparte.
 - **El fondo** (`FondoTarjeta`) es un degradado en diagonal (`Brush.linearGradient`, de la esquina superior izquierda a la inferior derecha) entre `AzulMarino` (`#0E2A6E`) y `AzulBotonOscuro` (`#1F4FD8`), los dos al **70%** (`OPACIDAD_TARJETA`): deja ver un poco lo que hay detrás, incluida la sombra, como un vidrio azul. Los efectos de luz y relieve están en el punto siguiente.
   - `listOf(AzulMarino, AzulBotonOscuro).map { it.copy(alpha = OPACIDAD_TARJETA) }`: `map` aplica la misma transparencia a cada color de la lista (como un `stream().map(...)` de Java).
@@ -630,15 +680,31 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - Mientras carga, o si el PDF no se puede leer, se ve el ícono de PDF en azul. `Crossfade` pasa del ícono a la miniatura con un fundido corto de 150 ms (`DURACION_FUNDIDO`; el de Compose dura 300 ms y hacía que la miniatura pareciera lenta). Si la miniatura ya estaba en memoria no hay fundido.
   - **Páginas verticales** (lo normal): `ContentScale.Crop` con `Alignment.TopCenter`, que llena el recuadro y muestra la parte de arriba de la hoja, donde está el título. Un recibo largo muestra su encabezado.
   - **Páginas horizontales** (una cédula, por ejemplo): `ContentScale.Fit`, que la muestra completa. Con `Crop` se cortaban los lados y la foto de la cédula no se veía.
-- **El menú** (`MenuDocumento`):
+- **El menú** (`MenuTarjeta`, el mismo para PDFs y carpetas; recibe una lista de `OpcionMenu` con ícono, texto, si es peligrosa y qué hace al tocarla):
   - El botón es `ic_menu_opciones`, el ícono que eligió el usuario (círculo azul petróleo con renglones y un visto bueno). Se dibuja con `Image` y no con `Icon`, porque `Icon` pinta todo de un solo color y se perdería el círculo oscuro con las líneas blancas. Va dentro de un `IconButton`, que da el área de toque de 48 dp y el efecto al tocar.
   - `DropdownMenu` es el menú que se despliega junto al botón. Se muestra mientras `abierto` sea `true`. `onDismissRequest` lo cierra al tocar fuera o con "atrás". Si no cabe hacia abajo (en la última tarjeta), Compose lo abre hacia arriba solo.
-  - Fondo blanco con esquinas de 16 dp (`shape` y `containerColor`). Cada opción (`OpcionMenu`) es un `DropdownMenuItem` con su ícono (`leadingIcon`): **Compartir**, **Descargar** y **Borrar**. Borrar va en rojo (`colorScheme.error`), como se acostumbra con las acciones que eliminan algo; igual pide confirmación.
+  - Fondo blanco con esquinas de 16 dp (`shape` y `containerColor`). Cada opción es un `DropdownMenuItem` con su ícono (`leadingIcon`). Las peligrosas (Borrar) van en rojo (`colorScheme.error`), como se acostumbra con las acciones que eliminan algo; igual pide confirmación.
   - Cada opción primero cierra el menú y después hace su acción.
+
+**`inicio/DialogosCarpeta.kt`**
+- `PedidoNombre`: una **interfaz sellada** (`sealed interface`) con dos casos, `Nueva(documentoParaMover)` y `Renombrar(carpeta)`. "Sellada" quiere decir que no puede haber otros casos fuera de este archivo, así que un `when (pedido)` con los dos casos está completo y no necesita `else`; si algún día se agrega un tercer caso, el compilador marca cada `when` que falte actualizar. En Java 17 es una `sealed interface` con `permits`.
+- `DialogoNombreCarpeta`: `AlertDialog` con un `OutlinedTextField`.
+  - El texto es un `TextFieldValue` (texto + selección). Al renombrar empieza con el nombre actual **seleccionado** (`TextRange(0, largo)`), así lo que se escribe lo reemplaza.
+  - `FocusRequester` + `LaunchedEffect(Unit) { requestFocus() }`: el cursor entra solo al campo y se abre el teclado.
+  - Primera letra en mayúscula (`KeyboardCapitalization.Sentences`); el ✓ del teclado (`ImeAction.Done`) confirma igual que el botón; no deja pasar de 80 caracteres; "Crear"/"Guardar" se desactiva si el nombre está vacío.
+- `PanelMoverACarpeta`: `ModalBottomSheet`, el panel que sube desde abajo (como en la referencia). Arriba "Mover «nombre» a…" y una `LazyColumn` con "Nueva carpeta", "Inicio" (solo si el PDF está en una carpeta) y las demás carpetas (sin la actual). Cada fila es un `ListItem` (título, detalle e ícono).
+  - `cerrarY(accion)`: primero baja el panel con su animación (`estado.hide()`) y, cuando termina (`invokeOnCompletion`), hace la acción. Si se quitara el panel de golpe, desaparecería sin animación.
+  - `skipPartiallyExpanded = true`: se abre completo de una vez, sin quedar a media altura.
+- `PanelColorCarpeta`: otro `ModalBottomSheet`, con "Color de «Cédulas»" y los 7 colores en círculos con su nombre debajo.
+  - `FlowRow` los acomoda en filas: pone tantos como quepan y pasa los demás a la fila siguiente. En un celular angosto quedan 4 arriba y 3 abajo, sin cortarse.
+  - Cada círculo (`OpcionColor`) es `selectable` con `Role.RadioButton` dentro de un `selectableGroup`, como la tira de filtros: TalkBack dice "Verde, botón de opción, no seleccionado".
+  - El color actual lleva un anillo oscuro y un ✓ blanco. Al tocar otro, el panel baja con su animación y después se guarda el color.
+- `DialogoBorrarCarpeta`: dice cuántos PDF se van a borrar ("Se borrarán la carpeta «Cédulas» y los 3 PDF que tiene adentro"), o que está vacía, y recuerda que las copias en Descargas no se borran.
 
 **`inicio/AccionesPdf.kt`**
 - `abrirPdf`: `ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION`. Si no hay visor de PDF, atrapa `ActivityNotFoundException` y avisa.
 - `compartirPdf`: `ACTION_SEND` con `EXTRA_STREAM`, `EXTRA_SUBJECT` (asunto en Gmail) y `ClipData` (hace llegar el permiso a la app elegida y muestra la vista previa del archivo en Android 10+), dentro de `Intent.createChooser`.
+- `compartirPdfs`: lo mismo con varios PDF (para compartir una carpeta): `ACTION_SEND_MULTIPLE`, la lista de URIs en `putParcelableArrayListExtra(EXTRA_STREAM, ...)` y un `ClipData` con un ítem por PDF, para que el permiso de lectura llegue a todos.
 
 **`camara/PantallaCamara.kt`**
 - Permiso: `LaunchedEffect` lo pide al entrar; `LifecycleResumeEffect` lo revisa otra vez al volver de Ajustes; si fue rechazado, se muestran "Dar permiso", "Abrir ajustes", **"Importar de la galería"** y "Volver". Así, quien no quiera dar permiso de cámara igual puede escanear fotos que ya tiene.
@@ -767,6 +833,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 | Blanco → `GrisFondoClaro` → `GrisFondoOscuro` | `#FFFFFF` → `#EEF0F5` → `#D6DAE4` | Fondo de Inicio. |
 | `AzulSuaveClaro` → `AzulSuaveOscuro` | `#F3F7FF` → `#DCE7FF` | Degradado de `BotonSuave`. `AzulSuaveOscuro` también es el `secondaryContainer` del tema. |
 | `Naranja` | `#E67E22` | Marco y puntos de la pantalla de recorte. |
+| Colores de carpeta (`ColorCarpeta.tonos`) | Azul `#1F4FD8` → `#4C7DE6` (por defecto) y 6 más (ver `Tarjetas.kt` en 5.6) | Tarjetas de carpeta al 85%, una por color elegido. |
 | `AzulMarino` → `AzulBotonOscuro` | `#0E2A6E` → `#1F4FD8` | Degradado de las tarjetas de PDF en Inicio (al 70%) y, sin transparencia, del botón Cerrar y de la perilla para deslizar (`DegradadoTarjeta`). `AzulMarino` también da el color de la sombra de las tarjetas. |
 | `TextoPrincipal`, `TextoSecundario` | `#1F2937`, `#64748B` | Títulos y textos grises. |
 
@@ -848,6 +915,12 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | `ic_sin_recortar` | crop_free, Sin recortar |
 | `ic_recortar` | crop, Recortar (vuelve a los puntos de antes) |
 | `ic_pdf` | picture_as_pdf |
+| `ic_carpeta` | folder, tarjeta de carpeta y panel "Mover a…" |
+| `ic_carpeta_nueva` | create_new_folder (contorno), "Añadir carpeta" y "Nueva carpeta" |
+| `ic_mover` | drive_file_move (contorno), "Mover a carpeta" |
+| `ic_renombrar` | edit (contorno), "Renombrar" |
+| `ic_inicio` | home (contorno), "Inicio" en el panel "Mover a…" |
+| `ic_paleta` | palette (contorno), "Cambiar color" |
 
 **`ic_menu_opciones.xml`** — el botón del menú de las tarjetas. No es de Material Icons: se dibujó a mano copiando el ícono que eligió el usuario.
 - Un círculo azul petróleo (`#0B2A34`, el color de la imagen original) que llena la cuadrícula de 24x24.
@@ -874,6 +947,18 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 - `Mejorado.curvaParaFoto`: estira el contraste sin quemar (el 40 queda negro, el 180 blanco y el 110 en la mitad), y una imagen pareja no sale negra.
 - `ImportadorFotos.muestreoPara`: una foto de 12 o 16 MP no se reduce; una de 50 MP se reduce a la mitad y una de 108 MP a la cuarta parte.
 - `limpiarNombre` con caracteres prohibidos, con nombre vacío, con caracteres invisibles o de control y con puntos al inicio.
+
+**`OrganizadorCarpetasTest.kt`** — las carpetas, con archivos de verdad en una carpeta temporal:
+- `@get:Rule val temporal = TemporaryFolder()`: JUnit crea una carpeta vacía antes de cada prueba y la borra después. `@Before` arma ahí la carpeta `pdfs` y el `OrganizadorCarpetas`. Los PDF de prueba son archivos de texto que empiezan con `%PDF` (para estas pruebas basta con la extensión).
+- Crear: limpia el nombre ("Tareas/2026" → "Tareas_2026"), no deja repetir aunque cambien las mayúsculas y usa "Carpeta" si el nombre está vacío.
+- Mover a una carpeta y de vuelta a Inicio; con nombre repetido en el destino queda "Taller (2).pdf".
+- Renombrar conserva los PDF de adentro, funciona cambiando solo mayúsculas y falla si el nombre ya existe.
+- Borrar una carpeta borra sus PDF y deja los de Inicio.
+- `listarCarpetas` cuenta solo los `.pdf` y ordena sin fijarse en tildes ni mayúsculas.
+- `listarTodos` incluye los de las carpetas; `listar(null)` solo los de Inicio.
+- Un PDF nuevo para una carpeta que ya no existe se guarda en Inicio.
+- `carpetaDelArchivo` distingue Inicio de una carpeta.
+- Color: por defecto es azul (también si `.color` trae un valor desconocido); el elegido se guarda y sigue a la carpeta al renombrarla; el archivo `.color` no cuenta como PDF ni cambia la fecha de la carpeta.
 
 ---
 
@@ -906,6 +991,11 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | Elvis encadenado | `leerDeDisco(archivo) ?: dibujar(...) ?: return null` prueba uno, si da `null` el siguiente, y si todos dan `null` sale | Varios `if (x == null)` seguidos | `PortadasPdf.leer` |
 | Propiedades delegadas | `val cargado by lazy { ... }`, `var x by mutableStateOf(...)` | Getter con inicialización perezosa / observable | `OpenCv.kt`, ViewModels |
 | `private set` | `var ocupado ... private set` | Getter público sin setter público | ViewModels |
+| Función de extensión | `private fun Modifier.estiloTarjeta(forma: Shape): Modifier = this.dropShadow(...)...` y luego `Modifier.fillMaxWidth().estiloTarjeta(forma)` | Método estático `estiloTarjeta(modifier, forma)` | `Tarjetas.kt` |
+| Propiedad de extensión | `val ColorCarpeta.tonos: List<Color> get() = when (this) { ... }` y luego `carpeta.color.tonos` | Método estático `tonosDe(color)` | `Tarjetas.kt` |
+| Interfaz sellada | `sealed interface PedidoNombre { data class Nueva(...) : PedidoNombre; data class Renombrar(...) : PedidoNombre }` y un `when` sin `else` | `sealed interface ... permits ...` (Java 17) | `DialogosCarpeta.kt` |
+| Conversión segura | `(pedido as? PedidoNombre.Renombrar)?.carpeta?.nombre.orEmpty()`: `as?` da `null` si no es de ese tipo | `instanceof` + cast + `if` | `DialogoNombreCarpeta` |
+| `lateinit var` | `private lateinit var organizador: OrganizadorCarpetas`, se asigna en `@Before` | Campo sin valor inicial (`null` hasta asignarlo) | `OrganizadorCarpetasTest.kt` |
 | Clase anónima | `object : ImageCapture.OnImageSavedCallback { ... }` | `new OnImageSavedCallback() { ... }` | `PantallaCamara.kt` |
 | Spread de vararg | `MatOfPoint2f(*arreglo)` | Pasar el arreglo directamente | `DetectorBordes.kt` |
 | Igualdad | `==` compara contenido, `===` compara referencia | `equals()` / `==` | `vistaPrevia !== original` |
@@ -945,7 +1035,7 @@ En Java esto sería un `ExecutorService` + `Handler(Looper.getMainLooper())` par
 | `LifecycleResumeEffect` | Código cada vez que la pantalla vuelve a primer plano. | Revisar el permiso al volver de Ajustes |
 | `rememberUpdatedState` | Valor siempre actualizado dentro de lambdas de larga vida. | `EditorEsquinas` |
 | `rememberLauncherForActivityResult` | Pedir permisos (reemplaza `onRequestPermissionsResult`). | Cámara, Descargas |
-| `BackHandler` | Interceptar el botón "atrás". | Cámara, Recorte, Revisión |
+| `BackHandler` | Interceptar el botón "atrás"; con `enabled` se enciende solo cuando hace falta. | Cámara, Recorte, Revisión, Inicio (cerrar una carpeta) |
 | `Modifier` | Cadena de tamaño, márgenes, clics, etc. **El orden importa** (`padding` antes o después de `background` da resultados distintos). | Todo |
 | `Scaffold` | Esqueleto con barra superior, botón flotante, barra inferior y Snackbar. | Inicio, Recorte, Revisión |
 | `LazyColumn` / `LazyVerticalGrid` | Listas que solo dibujan lo visible (como `RecyclerView`). | Inicio, Revisión |
@@ -953,6 +1043,10 @@ En Java esto sería un `ExecutorService` + `Handler(Looper.getMainLooper())` par
 | `Canvas` + `pointerInput` | Dibujo libre y gestos táctiles. | `EditorEsquinas` |
 | `viewModel()` | Obtiene el ViewModel del dueño actual (Activity o destino de navegación). | `NavegacionApp`, `PantallaInicio` |
 | `produceState` | Estado que se llena con una corrutina (por ejemplo, cargar una imagen). | `VisorPagina`, miniaturas de `PantallaInicio` |
+| `FlowRow` | Como `Row`, pero cuando no caben más elementos sigue en una fila nueva. | Colores de carpeta |
+| `ModalBottomSheet` | Panel que sube desde abajo sobre la pantalla; `rememberModalBottomSheetState` controla si está abierto y `hide()` lo baja con animación. | "Mover a…" en `DialogosCarpeta.kt` |
+| `FocusRequester` | Pone el foco (y el teclado) en un campo de texto desde el código. | Diálogo del nombre de carpeta |
+| `rememberCoroutineScope` | Lanza una corrutina desde un clic (fuera de la composición) que se cancela si la pantalla desaparece. | Compartir una carpeta, cerrar el panel |
 | `DropdownMenu` + `DropdownMenuItem` | Menú que se despliega junto a un botón; se muestra mientras su estado `expanded` sea `true`. | Menú de las tarjetas de `PantallaInicio` |
 | `Crossfade` | Cambia de un contenido a otro con un fundido cuando cambia su valor. | Miniatura de las tarjetas de `PantallaInicio` |
 | `dropShadow` / `innerShadow` | Sombras con forma, color, difuminado y desplazamiento propios: `dropShadow` por fuera (detrás) e `innerShadow` por dentro (pegada a los bordes). Con color blanco sirven como brillo. | Tarjetas de `PantallaInicio` |
@@ -1022,7 +1116,7 @@ La app maneja fotos de documentos de estudiantes (tareas, carnés, notas), así 
 | **Datos ocultos en el PDF** | Revisado en un PDF real del OPPO: sin autor, sin fechas, sin programa creador, sin archivos adjuntos ni JavaScript. La foto de adentro **no tiene EXIF**: ni ubicación GPS ni modelo del celular (OpenCV guarda un JPEG limpio). La cámara tampoco guarda la ubicación (no se usa `setLocation`). |
 | **Copia de seguridad** | Apagada hacia Google Drive. La portada promete "tus documentos se quedan en tu celular, sin internet", y la copia automática de Android los habría subido a la nube. Solo se copian los PDFs al pasar los datos a un celular nuevo. |
 | **Fotos olvidadas** | Las fotos y páginas a medio escanear se borran al empezar otro documento y al abrir la app. Las fotos importadas son copias en `cache/capturas` que se borran al procesarlas, omitirlas o cancelar; la foto original de la galería no se toca. Su EXIF (que puede traer la ubicación GPS) no llega al PDF, porque la página se guarda con OpenCV, sin EXIF. |
-| **Nombres de archivo** | `limpiarNombre` impide salir de la carpeta (`/`), disfrazar la extensión con caracteres invisibles y crear archivos ocultos. |
+| **Nombres de archivo** | `limpiarNombre` impide salir de la carpeta (`/`), disfrazar la extensión con caracteres invisibles y crear archivos ocultos. Los nombres de las carpetas pasan por la misma limpieza. |
 | **Pantallas expuestas** | En la versión de Play Store (release) solo `MainActivity` está exportada (tiene que estarlo para abrirse desde el ícono) y no lee datos de quien la abre. Las pantallas de prueba de Compose (`PreviewActivity`) solo existen en la versión debug (`debugImplementation`). |
 | **Registros (logs)** | La app no escribe nada en el registro del sistema, así que no filtra nombres de documentos. |
 
@@ -1113,6 +1207,9 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [x] **Detección de la hoja en vivo** en la cámara (área azul y "Mantén la cámara fija").
 - [x] **Versión 1.2** (`versionCode` 3).
 - [x] **Tarjetas nuevas en Inicio:** miniatura de la primera página (guardada en disco para que salga al instante), azul oscuro al 70% con sombra y menú con Compartir, Descargar y Borrar. Cerrar y la perilla con el mismo degradado, la bienvenida más oscura, los botones principales un poco más oscuros, el fondo de Inicio en degradado de blanco a gris claro, sombra de las tarjetas más marcada, ícono de la app y bienvenida más oscuros, paso suave de la pantalla del sistema a la bienvenida y sonido al aparecer el "+". Tarjetas con estilo de vidrio en relieve: brillo arriba a la izquierda, sombra abajo a la derecha y bisel por dentro.
+- [x] **Carpetas** para ordenar los PDF: crear, abrir, renombrar, cambiar de color (7 colores), compartir y borrar; mover PDFs entre carpetas; escanear dentro de una carpeta; Descargar respeta la carpeta.
+- [ ] Seleccionar varios PDF a la vez para moverlos, compartirlos o borrarlos juntos.
+- [ ] Elegir el orden de la lista ("Más nuevos primero", por nombre…).
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.

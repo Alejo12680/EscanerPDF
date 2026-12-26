@@ -30,3 +30,16 @@ fun compartirPdf(contexto: Context, uri: Uri, nombre: String) {
     }
     contexto.startActivity(Intent.createChooser(intent, "Compartir PDF"))
 }
+
+fun compartirPdfs(contexto: Context, uris: List<Uri>, titulo: String) {
+    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = MIME_PDF
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        putExtra(Intent.EXTRA_SUBJECT, titulo)
+        clipData = ClipData.newRawUri(titulo, uris.first()).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    contexto.startActivity(Intent.createChooser(intent, "Compartir PDFs"))
+}

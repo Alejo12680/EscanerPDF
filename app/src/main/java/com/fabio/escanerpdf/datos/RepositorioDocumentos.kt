@@ -14,50 +14,61 @@ import java.io.IOException
 
 class RepositorioDocumentos(private val contexto: Context) {
 
-    private val carpetaPdfs: File get() = Carpetas.pdfs(contexto)
+    private val organizador by lazy { OrganizadorCarpetas(Carpetas.pdfs(contexto)) }
 
-    fun listar(): List<DocumentoPdf> =
-        carpetaPdfs.listFiles { archivo -> archivo.extension.equals("pdf", ignoreCase = true) }
-            .orEmpty()
-            .sortedByDescending { it.lastModified() }
-            .map { archivo ->
-                DocumentoPdf(
-                    archivo = archivo,
-                    nombre = archivo.nameWithoutExtension,
-                    fechaModificacion = archivo.lastModified(),
-                    tamanoBytes = archivo.length(),
-                )
-            }
+    fun listar(carpeta: String?): List<DocumentoPdf> = organizador.listar(carpeta)
 
-    fun archivoParaNuevoPdf(nombreDeseado: String): File =
-        archivoSinRepetir(carpetaPdfs, limpiarNombre(nombreDeseado), "pdf")
+    fun listarTodos(): List<DocumentoPdf> = organizador.listarTodos()
 
-    fun documentoDe(archivo: File): DocumentoPdf =
-        DocumentoPdf(archivo, archivo.nameWithoutExtension, archivo.lastModified(), archivo.length())
+    fun listarCarpetas(): List<CarpetaPdf> = organizador.listarCarpetas()
+
+    fun carpetaDelArchivo(archivo: File): String? = organizador.carpetaDelArchivo(archivo)
+
+    fun archivoParaNuevoPdf(nombreDeseado: String, carpeta: String?): File =
+        organizador.archivoParaNuevoPdf(nombreDeseado, carpeta)
+
+    fun documentoDe(archivo: File): DocumentoPdf = organizador.documentoDe(archivo)
 
     fun borrar(documento: DocumentoPdf): Boolean = documento.archivo.delete()
+
+    @Throws(IOException::class)
+    fun crearCarpeta(nombre: String): String = organizador.crearCarpeta(nombre)
+
+    @Throws(IOException::class)
+    fun renombrarCarpeta(actual: String, nombre: String): String = organizador.renombrarCarpeta(actual, nombre)
+
+    fun borrarCarpeta(nombre: String): Boolean = organizador.borrarCarpeta(nombre)
+
+    @Throws(IOException::class)
+    fun cambiarColor(carpeta: String, color: ColorCarpeta) = organizador.cambiarColor(carpeta, color)
+
+    @Throws(IOException::class)
+    fun mover(documento: DocumentoPdf, carpeta: String?): File = organizador.mover(documento, carpeta)
 
     fun uriCompartible(documento: DocumentoPdf): Uri =
         FileProvider.getUriForFile(contexto, "${contexto.packageName}.fileprovider", documento.archivo)
 
+    fun urisDeCarpeta(carpeta: String): List<Uri> = organizador.listar(carpeta).map(::uriCompartible)
+
     @Throws(IOException::class)
     fun guardarEnDescargas(documento: DocumentoPdf): String {
         val nombreArchivo = documento.archivo.name
+        val subcarpeta = listOfNotNull(CARPETA_PUBLICA, carpetaDelArchivo(documento.archivo)).joinToString("/")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            guardarConMediaStore(documento.archivo, nombreArchivo)
+            guardarConMediaStore(documento.archivo, nombreArchivo, subcarpeta)
         } else {
-            guardarConArchivoDirecto(documento.archivo, nombreArchivo)
+            guardarConArchivoDirecto(documento.archivo, nombreArchivo, subcarpeta)
         }
-        return "${Environment.DIRECTORY_DOWNLOADS}/$CARPETA_PUBLICA"
+        return "${Environment.DIRECTORY_DOWNLOADS}/$subcarpeta"
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun guardarConMediaStore(origen: File, nombreArchivo: String) {
+    private fun guardarConMediaStore(origen: File, nombreArchivo: String, subcarpeta: String) {
         val resolver = contexto.contentResolver
         val valores = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, nombreArchivo)
             put(MediaStore.MediaColumns.MIME_TYPE, MIME_PDF)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$CARPETA_PUBLICA")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$subcarpeta")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, valores)
@@ -75,14 +86,14 @@ class RepositorioDocumentos(private val contexto: Context) {
         }
     }
 
-    private fun guardarConArchivoDirecto(origen: File, nombreArchivo: String) {
+    private fun guardarConArchivoDirecto(origen: File, nombreArchivo: String, subcarpeta: String) {
         @Suppress("DEPRECATION")
         val descargas = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val carpeta = File(descargas, CARPETA_PUBLICA)
+        val carpeta = File(descargas, subcarpeta)
         if (!carpeta.exists() && !carpeta.mkdirs()) {
-            throw IOException("No se pudo crear la carpeta Descargas/$CARPETA_PUBLICA")
+            throw IOException("No se pudo crear la carpeta Descargas/$subcarpeta")
         }
-        val destino = archivoSinRepetir(carpeta, File(nombreArchivo).nameWithoutExtension, "pdf")
+        val destino = OrganizadorCarpetas.archivoSinRepetir(carpeta, File(nombreArchivo).nameWithoutExtension, "pdf")
         origen.copyTo(destino)
         MediaScannerConnection.scanFile(contexto, arrayOf(destino.absolutePath), arrayOf(MIME_PDF), null)
     }
@@ -90,24 +101,5 @@ class RepositorioDocumentos(private val contexto: Context) {
     companion object {
         const val MIME_PDF = "application/pdf"
         private const val CARPETA_PUBLICA = "EscanerPDF"
-        private const val LARGO_MAXIMO_NOMBRE = 80
-
-        fun limpiarNombre(nombre: String): String =
-            nombre.replace(Regex("""[\p{Cc}\p{Cf}]"""), "")
-                .replace(Regex("""[\\/:*?"<>|]"""), "_")
-                .trim()
-                .trimStart('.', ' ')
-                .take(LARGO_MAXIMO_NOMBRE)
-                .ifBlank { "Documento" }
-
-        private fun archivoSinRepetir(carpeta: File, base: String, extension: String): File {
-            var archivo = File(carpeta, "$base.$extension")
-            var numero = 2
-            while (archivo.exists()) {
-                archivo = File(carpeta, "$base ($numero).$extension")
-                numero++
-            }
-            return archivo
-        }
     }
 }

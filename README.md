@@ -40,7 +40,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 
 0. **Bienvenida:** al abrir la app aparece el logo sobre un fondo azulado, con una animación corta (la línea roja "escanea" la hoja). Después pasa sola a Inicio.
 
-1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Abajo, la barra **"Desliza para escanear"** abre la cámara. Cada uno tiene **Abrir**, **Compartir**, **Descargas** (copiar a la carpeta pública) y **Borrar**. Arriba, **Cerrar** cierra la app por completo.
+1. **Inicio:** portada con ilustración cuando no hay documentos, o la lista de PDFs creados. Cada PDF es una tarjeta azul con la **miniatura de su primera página**, el nombre, la fecha, el número de páginas y el tamaño. Tocar la tarjeta **abre** el PDF; el botón redondo de la derecha abre un menú con **Compartir**, **Descargar** (copiar a la carpeta pública) y **Borrar**. Abajo, la barra **"Desliza para escanear"** abre la cámara. Arriba, **Cerrar** cierra la app por completo.
 2. **Cámara:** vista previa en 4:3 y botón disparador. Muestra qué número de página se va a tomar. Cuando la app encuentra la hoja, la marca **en vivo con un área azul** y aparece "Mantén la cámara fija"; si la hoja sale de la imagen, el área desaparece. Desde la segunda página aparece **Listo (n)** a la derecha del disparador; la fila inferior se divide en tres espacios iguales (`Modifier.weight(1f)` a cada lado), así el botón nunca se monta sobre el disparador aunque la pantalla sea angosta. A la izquierda está **Importar**: abre el selector de fotos de Android para elegir hasta 20 fotos de la galería, y cada una pasa por el recorte como una página.
 3. **Recorte:** la app propone las 4 esquinas de la hoja y el usuario las ajusta si hace falta (con lupa). Hay **8 puntos**: las 4 esquinas y uno en la mitad de cada lado, que mueve ese lado completo. Abajo están **Rotar a la izquierda**, **Rotar a la derecha**, **Sin recortar** (toma la foto completa; el mismo botón pasa a decir **Recortar** y devuelve los puntos como estaban) y **Siguiente**. Con fotos importadas, el título dice "Foto 2 de 3" y **Omitir** salta la foto.
 4. **Filtros:** la página ya enderezada, en su resolución real, con zoom (pellizcar o tocar dos veces) para ver si quedó nítida o pixelada. Abajo, una tira con 4 miniaturas de la misma página: **Color**, **Escala** (de grises), **Fax** (blanco y negro puro) y **Mejorado** (el que viene marcado). El filtro elegido se mantiene para las páginas siguientes. **Otra página** vuelve a la cámara y **Listo** pasa a Revisión; con fotos importadas, mientras queden más, hay un solo botón: **Siguiente foto**. "Atrás" vuelve al recorte sin perder los puntos.
@@ -59,7 +59,7 @@ Bienvenida ──► Inicio ──Escanear──► Cámara ──foto──► 
 | **OpenCV detecta en pequeño, endereza en grande** | Detectar bordes en 600 px es rápido y basta (el usuario puede corregir). El enderezado se hace sobre la foto original completa para no perder nitidez. |
 | **OpenCV 4.12.0** | Desde la 4.12.0 sus librerías nativas están alineadas a páginas de 16 KB. Con la 4.10.0, un celular con Android 15 y páginas de 16 KB no podría cargar OpenCV, y Android 16 la correría en "modo compatibilidad". |
 | **PdfBox-Android con JPEG incrustado tal cual** (calidad 95 en Fax, 90 en Color, Escala y Mejorado) | El JPEG se mete en el PDF sin descomprimir ni recomprimir (filtro `DCTDecode`): no se pierde calidad y el PDF pesa casi lo mismo que las fotos. Ideal para WhatsApp. |
-| **El PDF se guarda primero en la carpeta privada** | No hace falta ningún permiso. Solo cuando el usuario toca "Descargas" se copia a `Download/EscanerPDF`. |
+| **El PDF se guarda primero en la carpeta privada** | No hace falta ningún permiso. Solo cuando el usuario toca "Descargar" se copia a `Download/EscanerPDF`. |
 | **FileProvider para Abrir y Compartir** | Android prohíbe pasar rutas `file://` a otras apps. El FileProvider entrega una URI `content://` con permiso temporal de lectura. |
 | **MVVM** | Las pantallas (Compose) solo dibujan; el estado vive en los ViewModel; el trabajo pesado está en `procesamiento/` y los archivos en `datos/`. |
 | **Íconos como Vector Assets** | Un XML pequeño por ícono, en vez de la librería `material-icons-extended`, que pesa varios MB. |
@@ -91,9 +91,10 @@ app/src/main/
 └── java/com/fabio/escanerpdf/
     ├── MainActivity.kt                Única Activity: carga el tema y la navegación
     ├── datos/
-    │   ├── Modelos.kt                 Punto, Filtro, EstadoCreacionPdf, PaginaEscaneada, DocumentoPdf
+    │   ├── Modelos.kt                 Punto, Filtro, EstadoCreacionPdf, PaginaEscaneada, DocumentoPdf, PortadaPdf
     │   ├── Carpetas.kt                Carpetas privadas de la app
     │   ├── RepositorioDocumentos.kt   Listar, nombrar, borrar, compartir y copiar PDFs
+    │   ├── PortadasPdf.kt             Miniatura de la primera página y número de páginas de cada PDF
     │   └── ImportadorFotos.kt         Copia las fotos elegidas de la galería a la carpeta privada
     ├── procesamiento/
     │   ├── OpenCv.kt                  Carga la librería nativa una sola vez
@@ -110,11 +111,11 @@ app/src/main/
     │   └── GeneradorPdf.kt            Arma el PDF con PdfBox
     ├── viewmodel/
     │   ├── EscanerViewModel.kt        Estado del documento que se está escaneando
-    │   └── InicioViewModel.kt         Lista de PDFs y sus acciones
+    │   └── InicioViewModel.kt         Lista de PDFs, sus miniaturas y sus acciones
     └── ui/
         ├── navegacion/NavegacionApp.kt   Rutas y pila de pantallas
         ├── bienvenida/PantallaBienvenida.kt  Logo animado al abrir la app
-        ├── inicio/PantallaInicio.kt      Lista de PDFs
+        ├── inicio/PantallaInicio.kt      Lista de PDFs: tarjetas con miniatura y menú
         ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir
         ├── camara/PantallaCamara.kt      Permiso, vista previa, hoja en vivo (área azul) y captura
         ├── recorte/PantallaRecorte.kt    Rotar, Sin recortar, Repetir/Omitir y Siguiente
@@ -165,6 +166,7 @@ Seguir este recorrido con el código abierto es la mejor forma de entender la ap
    - `estadoPdf` pasa a `CREANDO` y aparece `CapaCreandoPdf` encima de toda la pantalla.
    - `RepositorioDocumentos.archivoParaNuevoPdf(nombre)` limpia el nombre y evita repetidos (`Nombre (2).pdf`).
    - `GeneradorPdf.crear()` mete cada JPEG en una página.
+   - `PortadasPdf.guardar()` guarda la miniatura de la primera página (la misma de Revisión) como portada del PDF. Así, en Inicio aparece al instante, sin tener que abrir el PDF para dibujarla.
    - Si terminó muy rápido, espera hasta completar 1,2 s (`DURACION_MINIMA_CREANDO`), para que la capa no aparezca y desaparezca de golpe.
    - `estadoPdf` pasa a `LISTO` ("¡PDF listo!") durante 0,7 s (`PAUSA_PDF_LISTO`).
    - Se vacía la sesión, se guarda `pdfRecienCreado` para resaltarlo y se navega a Inicio. La capa sigue tapando Revisión mientras se desvanece, así no se ve la lista de páginas vaciándose.
@@ -225,6 +227,7 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 - `PaginaEscaneada`: archivo JPEG + `ancho` y `alto` (el PDF los necesita para declarar la imagen) + `enEscalaDeGrises` (si el JPEG tiene 1 canal) + `miniatura`.
 - `AvanceImportacion(actual, total)`: en qué foto importada va el recorte ("Foto 2 de 3"); `quedanMas` dice si falta alguna.
 - `DocumentoPdf`: archivo + nombre, fecha y tamaño **leídos una vez** al listar (si se leyeran del disco en cada redibujo de Compose, la lista sería lenta).
+- `PortadaPdf`: la miniatura de la primera página (`imagen`) y el número de páginas (`paginas`) de un PDF.
 
 **`Carpetas.kt`** — rutas privadas (no necesitan permisos ni las ven otras apps):
 
@@ -233,6 +236,7 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 | `cache/capturas` | Fotos recién tomadas o importadas; se borran al procesarlas, al omitirlas o al cancelar. |
 | `files/sesion` | Páginas ya procesadas del documento en curso. |
 | `files/pdfs` | PDFs terminados (la única carpeta compartible). |
+| `cache/portadas` | Miniaturas de los PDFs para las tarjetas de Inicio (ver `PortadasPdf.kt`). Si Android vacía la caché por falta de espacio, se vuelven a dibujar. |
 
 **`ImportadorFotos.kt`** — trae una foto de la galería a la carpeta privada:
 - El selector de fotos entrega una `Uri` (una dirección `content://`, no un archivo). `contentResolver.openInputStream(uri)` la abre para leerla; con eso basta y **no se necesita ningún permiso**.
@@ -256,6 +260,29 @@ La vista previa mide ~1600 px y la original ~4000 px. Si la esquina se guardara 
 - `guardarEnDescargas(doc)`:
   - **Android 10+** (`guardarConMediaStore`, marcada con `@RequiresApi(Q)` porque `MediaStore.Downloads` no existe antes): se inserta un registro en MediaStore con `RELATIVE_PATH = Download/EscanerPDF` e `IS_PENDING = 1` (oculto mientras se escribe), se copian los bytes y se pone `IS_PENDING = 0`. Si falla, se borra el registro.
   - **Android 9 o menos** (`guardarConArchivoDirecto`): copia directa a la carpeta pública y `MediaScannerConnection.scanFile` para que aparezca enseguida en las apps de archivos.
+
+**`PortadasPdf.kt`** — la miniatura de cada tarjeta de Inicio, con el número de páginas. Se busca en tres lugares, del más rápido al más lento:
+1. **En memoria** (`LruCache`): instantáneo.
+2. **En disco** (`cache/portadas`): un archivo de unos 10 KB que se lee en pocos milisegundos.
+3. **Dibujarla desde el PDF** con `PdfRenderer`: lo más lento, porque tiene que descomprimir la foto completa de la página (en un PDF de 3,5 MB, una foto de 12 MP) solo para sacar una imagen de 150 px. Por eso se hace **una sola vez por PDF**, y el resultado se guarda en disco y en memoria.
+
+- **Al crear un PDF** (`guardar`), la portada ya existe: es la miniatura de la primera página que se ve en Revisión, reducida a 240 px de ancho como máximo (`ANCHO_GUARDADO`). Se guarda de una vez, así el PDF nuevo nunca pasa por el paso 3.
+- **Al abrir Inicio** (`preparar`, desde `InicioViewModel.refrescar`, en el hilo de E/S):
+  - borra de `cache/portadas` las miniaturas de PDFs que ya no existen (borrados o cambiados);
+  - lee del disco las de los primeros 12 PDFs (`PRECARGADAS`, más de los que caben en la pantalla) y las deja en memoria **antes** de mostrar la lista. Así las tarjetas aparecen con su miniatura desde el primer cuadro. En el emulador, leer 5 miniaturas tardó 31 ms.
+- **El archivo en disco** guarda el número de páginas y la imagen juntos: `DataOutputStream.writeInt(paginas)` y después la imagen en JPEG de calidad 85 (`compress`). Al leerlo, `DataInputStream.readInt()` y `BitmapFactory.decodeStream()` en el mismo orden.
+  - Se escribe primero en un archivo `.tmp` y luego se renombra (`renameTo`). Renombrar es instantáneo: si la app se cierra a mitad de la escritura, queda un `.tmp` incompleto (que `preparar` borra) y nunca una miniatura cortada a la mitad.
+  - El nombre del archivo lleva el nombre del PDF, su fecha de modificación y su tamaño (`Recibo_1798305647073_101129.portada`). Si el PDF cambiara, el nombre ya no coincide y se dibuja otra vez.
+- **`LruCache`** es un mapa con tope: aquí 16 MB. Si se llena, saca la miniatura que lleva más tiempo sin usarse. `sizeOf` le dice cuánto pesa cada una (`imagen.byteCount`).
+  - `PortadasPdf` es un `object` y no vive en `InicioViewModel`, porque ese ViewModel se crea de nuevo cada vez que se vuelve a Inicio después de crear un PDF (`popUpTo(inicio) { inclusive = true }`), y se perdería lo guardado.
+- **Dibujar** (`dibujar`):
+  1. `PdfRenderer` viene con Android (desde la API 21) y dibuja una página de un PDF sobre un `Bitmap`. No hace falta ninguna librería nueva; PdfBox sirve para **crear** PDFs, no para dibujarlos.
+  2. Abre el archivo con `ParcelFileDescriptor.open(..., MODE_READ_ONLY)`, abre solo la primera página (`openPage(0)`) y lee `pageCount`, que da el número de páginas sin dibujar las demás.
+  3. Crea un `Bitmap` del tamaño justo para **cubrir** el recuadro de la miniatura (`max(ancho / anchoPagina, alto / altoPagina)`), no del tamaño de la página.
+  4. Lo pinta de **blanco** (`eraseColor`) antes de dibujar: `PdfRenderer` deja transparente lo que no tiene contenido, y se vería el azul de la tarjeta a través de la hoja.
+  - Los tres (`ParcelFileDescriptor`, `PdfRenderer` y la página) se cierran con `use { }`, aunque algo falle.
+  - **Si el PDF está dañado o tiene contraseña**, atrapa el error y devuelve `null`: la tarjeta muestra el ícono de PDF y no dice cuántas páginas tiene. No se guarda nada en disco.
+- `guardada` solo mira la memoria; `leer` sigue los tres pasos.
 
 ### 5.4 `procesamiento/`
 
@@ -498,7 +525,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - Al cargar otra foto, `giro` vuelve a 0.
 - **Sin recortar** (`alternarSinRecortar`): guarda las esquinas actuales en `esquinasRecortadas` y pone `SIN_RECORTE`. Al tocar **Recortar** las devuelve (si no hay, usa el rectángulo por defecto). Rotar también gira las guardadas.
 
-**`InicioViewModel.kt`** — `documentos`, `mensaje` (Snackbar), `refrescar`, `borrar`, `guardarEnDescargas` (atrapa `IOException` y `SecurityException`) y `uriCompartible`.
+**`InicioViewModel.kt`** — `documentos`, `mensaje` (Snackbar), `refrescar`, `borrar`, `guardarEnDescargas` (atrapa `IOException` y `SecurityException`) y `uriCompartible`. Para las miniaturas: `refrescar` llama a `PortadasPdf.preparar` antes de publicar la lista; `portadaGuardada` da la que ya está en memoria (o `null`) y `portada` es una función `suspend` que la busca en disco o la dibuja, en `Dispatchers.IO`.
 
 ### 5.6 `ui/`
 
@@ -527,7 +554,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - **Botón Cerrar** (`alCerrarApp`): `finishAndRemoveTask()` cierra la Activity y la quita de las apps recientes; luego `Process.killProcess(Process.myPid())` termina el proceso. Normalmente Android prefiere manejar el cierre él mismo, pero aquí se pidió que la app no quede en segundo plano.
 
 **`bienvenida/PantallaBienvenida.kt`** — lo primero que se ve al abrir la app:
-- Fondo `DegradadoAzulado` (`#DCE7FF` arriba → `#86B7FF` abajo) y, detrás del logo, un resplandor blanco suave (`Brush.radialGradient` de blanco al 75% a transparente).
+- Fondo `DegradadoAzulado` (`#C3D6FF` arriba → `#4C7DE6` abajo) y, detrás del logo, un resplandor blanco suave (`Brush.radialGradient` de blanco al 75% a transparente). Antes iba de `#DCE7FF` a `#86B7FF`; se oscureció para que combine con el azul de las tarjetas de Inicio. La capa "Creando tu PDF…" usa el mismo fondo.
 - Animación de unos 1,7 s, escrita como una secuencia dentro de `LaunchedEffect(Unit)`:
   1. El logo aparece (transparencia de 0 a 1) y crece de 85% a 100%.
   2. El nombre "EscanerPDF" aparece subiendo 16 dp.
@@ -538,6 +565,8 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - Los valores se leen dentro de `graphicsLayer { }`, no al componer. Así, en cada cuadro de la animación Compose solo redibuja; no vuelve a ejecutar la función completa.
 
 **`inicio/PantallaInicio.kt`**
+- **Fondo:** un degradado vertical de blanco a gris claro (`FondoInicio`: blanco → `GrisFondoClaro` `#EEF0F5` → `GrisFondoOscuro` `#D6DAE4`), como el de la referencia que eligió el usuario. Se pinta con `Modifier.background(FondoInicio)` en el `Scaffold`, y el `Scaffold` y la `TopAppBar` quedan transparentes (`containerColor = Color.Transparent` y `TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)`): si no, cada uno pintaría su propio blanco encima. Como la tarjeta es transparente al 70%, a través de ella se nota el gris del fondo.
+  - Con `containerColor` transparente, el `Scaffold` ya no sabe qué color de texto corresponde, así que se le da a mano: `contentColor = MaterialTheme.colorScheme.onBackground` (el gris oscuro de los textos de la portada sin documentos).
 - `TopAppBar` con el botón **Cerrar** (`BotonCristal`, delgado) en `actions`.
 - **El título es una imagen, no un texto:** `Image(painterResource(R.drawable.logo_nombre))`, el mismo "EscanerPDF" con la tipografía Galvitra del logo, de 20 dp de alto.
   - **Por qué:** un `Text` usa la tipografía del celular. Samsung, OPPO, Xiaomi y otros dejan que el usuario cambie la tipografía de todo el sistema, y entonces el título se veía distinto en cada celular. Una imagen vectorial se ve idéntica en todos.
@@ -550,21 +579,33 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - `LaunchedEffect(mensaje)`: muestra el Snackbar cuando hay mensaje nuevo.
 - Permiso de almacenamiento solo si `SDK_INT <= P` (Android 9); se recuerda qué documento se quería guardar (`documentoPorGuardar`) para continuar cuando el usuario responde.
 - Diálogo de confirmación antes de borrar.
-- **Tarjeta de cada PDF** (`TarjetaDocumento`), con esquinas de 20 dp y dos partes:
-  - **Arriba:** ícono de PDF, nombre y fecha en blanco sobre un degradado azul que **termina en blanco**.
-  - **Abajo:** una franja blanca con los cuatro botones, separada por líneas finas (`HorizontalDivider` arriba y `VerticalDivider` entre botones).
-  - El PDF recién creado se reconoce por el texto "Recién creado".
-- **El degradado** se pinta con `drawWithCache`: ahí se conoce el alto real de la parte de arriba (`size.height`). El azul (`#1F4FD8` → `#3A6AE0`) se mantiene detrás del texto y solo en los últimos 32 dp (`DESVANECIDO_TARJETA`, que también es el relleno inferior) pasa a blanco. Así el texto nunca queda sobre el azul claro, aunque el usuario agrande la letra del celular. Con `Brush.verticalGradient(listOf(...))` simple, los colores se reparten por porcentajes y el texto de abajo quedaba sobre un azul muy claro, difícil de leer.
+- **Tarjeta de cada PDF** (`TarjetaDocumento`), una sola fila (`Row`) con esquinas de 20 dp:
+  - **Izquierda:** la miniatura de la primera página (`Portada`), de 56x74 dp, blanca, con esquinas de 8 dp y una sombra pequeña (`Modifier.shadow`).
+  - **Centro:** el nombre en blanco y en seminegrita (hasta 2 líneas, con `…` si es más largo), la fecha y luego "3 páginas · 393 kB", también en blanco pero con letra más chica. El PDF recién creado muestra una etiqueta **"Recién creado"** en lugar de la fecha: letra blanca sobre una píldora blanca al 22% (`background(..., CircleShape)` entre dos `padding`). Antes era texto azul claro, que sobre la tarjeta más transparente casi no se leía.
+  - **Derecha:** el botón del menú (`MenuDocumento`).
+  - **Tocar la tarjeta abre el PDF** (`clickable` en toda la fila, con `onClickLabel = "Abrir"` para que TalkBack anuncie la acción "Abrir"). Ya no hay un botón Abrir aparte.
+- **El fondo** (`FondoTarjeta`) es un degradado en diagonal (`Brush.linearGradient`, de la esquina superior izquierda a la inferior derecha) entre `AzulMarino` (`#0E2A6E`) y `AzulBotonOscuro` (`#1F4FD8`), los dos al **70%** (`OPACIDAD_TARJETA`): deja ver un poco lo que hay detrás, incluida la sombra, como un vidrio azul. Encima lleva un borde blanco de 1 dp al 18%, que da el filo del vidrio.
+  - `listOf(AzulMarino, AzulBotonOscuro).map { it.copy(alpha = OPACIDAD_TARJETA) }`: `map` aplica la misma transparencia a cada color de la lista (como un `stream().map(...)` de Java).
+  - Contraste del texto blanco (ya mezclado el azul con el fondo blanco): 5,4:1 a la izquierda, 4,3:1 en el centro y 3,7:1 donde terminan los nombres largos, cerca del botón del menú. El mínimo recomendado para texto pequeño es 4,5:1. Con el 92% de antes era más alto; si al sol se lee mal, subir `OPACIDAD_TARJETA` a 0,8 lo arregla.
 - **La sombra** usa `Modifier.dropShadow` (Compose 1.9 en adelante), dos veces:
-  - `SombraCercana`: pequeña (4 dp de difuminado, 2 dp hacia abajo) y pegada a la tarjeta.
-  - `SombraLejana`: grande y suave (20 dp de difuminado, 10 dp hacia abajo).
-  - Las dos son negras, con 14% y 26% de opacidad. Juntas imitan una sombra real: oscura junto al objeto y difusa lejos de él.
-  - **Por qué no `Modifier.shadow`:** usa la elevación de Android, que limita la opacidad desde el sistema. Por eso la sombra anterior se veía clara aunque tuviera 10 dp de elevación.
-  - El nombre `Shadow` existe dos veces en Compose: `androidx.compose.ui.graphics.Shadow` es la sombra del **texto** y `androidx.compose.ui.graphics.shadow.Shadow` la de una **forma**. Para usar las dos en el mismo archivo, la segunda se importa con otro nombre: `import ...shadow.Shadow as SombraDifusa`.
-  - La lista tiene 32 dp de margen abajo y 20 dp entre tarjetas, para que la sombra no se corte.
-- `BotonAccion`: como los botones de una barra de navegación. Ícono de contorno arriba y texto abajo, ambos en gris (`TextoSecundario`), sin fondo propio. Cada uno ocupa un cuarto de la franja (`weight(1f)`) y tiene `semantics { contentDescription }` para TalkBack.
-  - `Row(Modifier.height(IntrinsicSize.Min))`: la fila toma el alto del botón más alto, y así las líneas verticales (`VerticalDivider`, que llenan el alto disponible) miden lo mismo que los botones.
-  - El efecto al tocar (`clickable`) queda dentro de la tarjeta gracias al `clip(forma)` de la `Column`.
+  - `SombraCercana`: pequeña (4 dp de difuminado, 2 dp hacia abajo), negra al 16% y pegada a la tarjeta.
+  - `SombraLejana`: grande y suave (18 dp de difuminado, 8 dp hacia abajo) y **azul marino** al 35%: una sombra del color de la tarjeta se ve más natural que una gris.
+  - Juntas imitan una sombra real: oscura junto al objeto y difusa lejos de él.
+  - **Por qué no `Modifier.shadow`:** usa la elevación de Android, que limita la opacidad desde el sistema. Por eso una sombra de 10 dp de elevación se veía clara.
+  - La sombra de forma es `androidx.compose.ui.graphics.shadow.Shadow`. Hay otra clase `Shadow` en `androidx.compose.ui.graphics`, que es la sombra del **texto**; si algún día se usan las dos en el mismo archivo, una se importa con otro nombre (`import ...shadow.Shadow as SombraDifusa`).
+  - La lista tiene 32 dp de margen abajo y 16 dp entre tarjetas, para que la sombra no se corte.
+- **Cargar la miniatura** (en el `items` de la `LazyColumn`):
+  - `produceState(initialValue = portadaGuardada(documento), documento) { value = portada(...) }`: un estado que se llena con una corrutina. Empieza con la miniatura de la memoria (gracias a `preparar`, casi siempre ya está, y la tarjeta aparece con ella desde el primer cuadro) y la corrutina la busca en disco o la dibuja si falta.
+  - Como la `LazyColumn` solo compone las tarjetas visibles, solo se buscan las miniaturas que se ven.
+  - El tamaño en píxeles sale de `LocalDensity` (`56.dp.roundToPx()`): en un celular de pantalla más densa, la miniatura se dibuja con más píxeles y se ve igual de nítida.
+  - Mientras carga, o si el PDF no se puede leer, se ve el ícono de PDF en azul. `Crossfade` pasa del ícono a la miniatura con un fundido corto de 150 ms (`DURACION_FUNDIDO`; el de Compose dura 300 ms y hacía que la miniatura pareciera lenta). Si la miniatura ya estaba en memoria no hay fundido.
+  - **Páginas verticales** (lo normal): `ContentScale.Crop` con `Alignment.TopCenter`, que llena el recuadro y muestra la parte de arriba de la hoja, donde está el título. Un recibo largo muestra su encabezado.
+  - **Páginas horizontales** (una cédula, por ejemplo): `ContentScale.Fit`, que la muestra completa. Con `Crop` se cortaban los lados y la foto de la cédula no se veía.
+- **El menú** (`MenuDocumento`):
+  - El botón es `ic_menu_opciones`, el ícono que eligió el usuario (círculo azul petróleo con renglones y un visto bueno). Se dibuja con `Image` y no con `Icon`, porque `Icon` pinta todo de un solo color y se perdería el círculo oscuro con las líneas blancas. Va dentro de un `IconButton`, que da el área de toque de 48 dp y el efecto al tocar.
+  - `DropdownMenu` es el menú que se despliega junto al botón. Se muestra mientras `abierto` sea `true`. `onDismissRequest` lo cierra al tocar fuera o con "atrás". Si no cabe hacia abajo (en la última tarjeta), Compose lo abre hacia arriba solo.
+  - Fondo blanco con esquinas de 16 dp (`shape` y `containerColor`). Cada opción (`OpcionMenu`) es un `DropdownMenuItem` con su ícono (`leadingIcon`): **Compartir**, **Descargar** y **Borrar**. Borrar va en rojo (`colorScheme.error`), como se acostumbra con las acciones que eliminan algo; igual pide confirmación.
+  - Cada opción primero cierra el menú y después hace su acción.
 
 **`inicio/AccionesPdf.kt`**
 - `abrirPdf`: `ACTION_VIEW` + `FLAG_GRANT_READ_URI_PERMISSION`. Si no hay visor de PDF, atrapa `ActivityNotFoundException` y avisa.
@@ -656,9 +697,10 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - `limitar()` impide arrastrar la imagen fuera de la pantalla. Zoom máximo: 6x.
 
 **`componentes/Botones.kt`** — los botones de la app:
-- `BotonDegradado`: acción principal (Listo, Crear PDF, Dar permiso, "Listo (n)" en la cámara). Degradado azul de arriba hacia abajo (`DegradadoBoton`: `#86B7FF` → `#4C7DE6` → `#1F4FD8`), letra blanca y sombra azulada (`shadow(..., spotColor = AzulBotonOscuro)`).
+- `BotonDegradado`: acción principal (Listo, Crear PDF, Dar permiso, "Listo (n)" en la cámara). Degradado azul de arriba hacia abajo (`DegradadoBoton`: `AzulPrincipalClaro` `#6A9CF5` → `AzulPrincipalMedio` `#3866DE` → `AzulPrincipalOscuro` `#1A45C4`), letra blanca y sombra azulada (`shadow(..., spotColor = AzulBotonOscuro)`). Se oscureció un poco a pedido del usuario (antes iba de `#86B7FF` a `#1F4FD8`): conserva el brillo arriba, pero combina mejor con las tarjetas y el botón Cerrar.
 - `BotonSuave`: acción secundaria (Repetir, Otra página, Agregar, Abrir ajustes, Volver). Degradado azul muy claro, letra azul y un borde fino. Así se distingue cuál es el botón importante cuando hay dos juntos.
-- `BotonCristal`: el botón **Cerrar** de Inicio, con el aspecto de "vidrio" de la referencia: azul claro (`#A8CCFF` → `#6E9DF3` → `#3C72DD`), borde blanco semitransparente y solo 32 dp de alto.
+- `BotonCristal`: el botón **Cerrar** de Inicio, con el mismo degradado de las tarjetas (`DegradadoTarjeta`: `AzulMarino` → `AzulBotonOscuro`, en diagonal, pero sin transparencia), borde blanco al 30% y solo 32 dp de alto. Antes era celeste (`#A8CCFF` → `#3C72DD`).
+- `DegradadoTarjeta` es público porque también lo usa la perilla de "Desliza para escanear".
 - Los tres comparten `BotonConFondo`, que **no** usa el `Button` de Material sino una `Row` con los modificadores en este orden:
   1. `minimumInteractiveComponentSize()`: el área que se puede tocar mide al menos 48 dp, aunque el botón se vea más delgado.
   2. `alpha`: al 50% si está desactivado.
@@ -670,7 +712,8 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 
 **`componentes/DeslizarParaEscanear.kt`** — la barra "Desliza para escanear" de Inicio, al estilo de los botones de "deslizar para confirmar":
 - **Pista:** píldora de 64 dp de alto, color `#DCE8F4`, con el texto "Desliza para escanear" que late suavemente (`rememberInfiniteTransition` cambia su transparencia de 45% a 100% y vuelve, en 0,9 s) para invitar a usarla.
-- **Perilla:** círculo con el mismo degradado azul de los botones (`DegradadoBoton`), un borde blanco semitransparente y el ícono de la cámara.
+- **Perilla:** círculo con el degradado de las tarjetas (`DegradadoTarjeta`), un borde blanco semitransparente y el ícono de la cámara.
+- **La perilla** tiene el degradado de las tarjetas (`DegradadoTarjeta`) y un borde blanco al 30%, igual que el botón Cerrar. Los dos botones de Inicio y las tarjetas quedan del mismo azul.
 - **Gesto:** `Modifier.draggable(Orientation.Horizontal)` en la perilla. Cada movimiento suma el desplazamiento del dedo, limitado entre 0 y el final de la pista (`coerceIn`), y `Modifier.offset` mueve la perilla. El texto se desvanece a medida que la perilla avanza.
 - **Al soltar** (`onDragStopped`): si la perilla pasó el 80% del recorrido (`FRACCION_PARA_COMPLETAR`), se anima hasta el final, el celular vibra (`performHapticFeedback`) y se abre la cámara. Si no, regresa al inicio con una animación (`animate`). Así un toque accidental no abre la cámara.
 - `BoxWithConstraints` da el ancho real de la pista (`maxWidth`) para calcular hasta dónde puede llegar la perilla en cualquier pantalla.
@@ -689,15 +732,17 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 
 | Color | Valor | Dónde se usa |
 |---|---|---|
-| `AzulCristalClaro` → `AzulCristalMedio` → `AzulCristalOscuro` | `#A8CCFF` → `#6E9DF3` → `#3C72DD` | `BotonCristal` (Cerrar). |
-| `PistaDeslizador` | `#DCE8F4` | Pista de la barra "Desliza para escanear" (la perilla usa `DegradadoBoton`) y fondo de la página y de las miniaturas en Filtros. |
-| `AzulBotonClaro` → `AzulBotonMedio` → `AzulBotonOscuro` | `#86B7FF` → `#4C7DE6` → `#1F4FD8` | Degradado de `BotonDegradado` y de la perilla para deslizar. `AzulBotonOscuro` también es el `primary` del tema (filtro elegido, textos de los diálogos, indicadores de carga). |
+| `PistaDeslizador` | `#DCE8F4` | Pista de la barra "Desliza para escanear" y fondo de la página y de las miniaturas en Filtros. |
+| `AzulPrincipalClaro` → `AzulPrincipalMedio` → `AzulPrincipalOscuro` | `#6A9CF5` → `#3866DE` → `#1A45C4` | `DegradadoBoton`, el de `BotonDegradado` (Siguiente, Listo, Crear PDF…). |
+| `AzulBotonClaro`, `AzulBotonMedio`, `AzulBotonOscuro` | `#86B7FF`, `#4C7DE6`, `#1F4FD8` | El área azul de la hoja en vivo en la cámara (borde y relleno). `AzulBotonMedio` es el final del degradado de la bienvenida. `AzulBotonOscuro` es el `primary` del tema (filtro elegido, textos de los diálogos, indicadores de carga), el color de las sombras azuladas y parte del degradado de las tarjetas. |
+| Blanco → `GrisFondoClaro` → `GrisFondoOscuro` | `#FFFFFF` → `#EEF0F5` → `#D6DAE4` | Fondo de Inicio. |
+| `AzulSuaveBorde` → `AzulBotonMedio` | `#C3D6FF` → `#4C7DE6` | `DegradadoAzulado`: fondo de la bienvenida y de la capa "Creando tu PDF…". |
 | `AzulSuaveClaro` → `AzulSuaveOscuro` | `#F3F7FF` → `#DCE7FF` | Degradado de `BotonSuave`. `AzulSuaveOscuro` también es el `secondaryContainer` del tema. |
 | `Naranja` | `#E67E22` | Marco y puntos de la pantalla de recorte. |
-| `AzulBotonOscuro` → `AzulTarjetaMedio` → blanco | `#1F4FD8` → `#3A6AE0` → `#FFFFFF` | Degradado de las tarjetas de PDF en Inicio. |
+| `AzulMarino` → `AzulBotonOscuro` | `#0E2A6E` → `#1F4FD8` | Degradado de las tarjetas de PDF en Inicio (al 70%) y, sin transparencia, del botón Cerrar y de la perilla para deslizar (`DegradadoTarjeta`). `AzulMarino` también da el color de la sombra de las tarjetas. |
 | `TextoPrincipal`, `TextoSecundario` | `#1F2937`, `#64748B` | Títulos y textos grises. |
 
-- **Siempre fondo blanco:** el tema tiene un solo esquema de colores (`lightColorScheme`) y ya no mira `isSystemInDarkTheme()`, así que la app se ve igual con el modo oscuro del celular activado. Los fondos (`background`, `surface` y los `surfaceContainer*`, que usan los diálogos y las barras) son blancos o grises muy claros, sin el tinte lila que trae Material por defecto.
+- **Siempre fondo blanco:** el tema tiene un solo esquema de colores (`lightColorScheme`) y ya no mira `isSystemInDarkTheme()`, así que la app se ve igual con el modo oscuro del celular activado. Los fondos (`background`, `surface` y los `surfaceContainer*`, que usan los diálogos y las barras) son blancos o grises muy claros, sin el tinte lila que trae Material por defecto. La excepción es Inicio, que pinta su propio degradado de blanco a gris claro.
 - Se quitó el **color dinámico** de la plantilla (Android 12+ toma los colores del fondo de pantalla del celular). Con él, cada celular mostraba la app con colores distintos; ahora siempre se ve con los colores elegidos.
 
 ### 5.7 `MainActivity.kt`
@@ -718,7 +763,7 @@ Con Compose no hay un layout XML por pantalla: la Activity llama a `enableEdgeTo
 
 | Capa | Archivo | Qué es |
 |---|---|---|
-| `background` | `drawable/ic_launcher_background.xml` | Degradado de `#DCE7FF` a `#86B7FF`, igual que la bienvenida. |
+| `background` | `drawable/ic_launcher_background.xml` | Degradado de `#DCE7FF` a `#86B7FF`, el de la bienvenida antes de oscurecerla. El ícono no se cambió. |
 | `foreground` | `drawable/ic_launcher_foreground.xml` | El logo a color, centrado. |
 | `monochrome` | `drawable/ic_launcher_monochrome.xml` | El logo en un solo color y sin rellenos blancos, para los **íconos temáticos** de Android 13 (el sistema lo pinta con los colores del fondo de pantalla). |
 
@@ -739,9 +784,9 @@ Con Compose no hay un layout XML por pantalla: la Activity llama a `enableEdgeTo
 **Pantalla de inicio (*splash*):**
 - Android muestra una ventana desde que se toca el ícono hasta que la app dibuja su primera pantalla.
 - **Android 12 en adelante:** esa ventana es la *splash screen* del sistema, configurada en `values-v31/themes.xml` (la carpeta `-v31` solo se usa en Android 12+). Solo admite un **color sólido**, no un degradado:
-  - `windowSplashScreenBackground` = `#B1CFFF`, el color de la mitad del degradado.
+  - `windowSplashScreenBackground` = `#88AAF3`, el color de la mitad del degradado (`fondo_bienvenida` en `colors.xml`).
   - `windowSplashScreenAnimatedIcon` = transparente. Si se mostrara el ícono, saltaría de tamaño y lugar al pasar al logo de la bienvenida. Así se ve un instante azul y luego aparece el logo con su animación.
-- **Android 7 a 11:** se ve el `windowBackground` del tema (`values/themes.xml`), que aquí es `drawable/fondo_bienvenida.xml`: un `<shape>` con `<gradient android:angle="270">` (de arriba hacia abajo), el mismo degradado de la bienvenida. El paso a la app no se nota.
+- **Android 7 a 11:** se ve el `windowBackground` del tema (`values/themes.xml`), que aquí es `drawable/fondo_bienvenida.xml`: un `<shape>` con `<gradient android:angle="270">` (de arriba hacia abajo), el mismo degradado de la bienvenida (`fondo_bienvenida_arriba` `#C3D6FF` y `fondo_bienvenida_abajo` `#4C7DE6`). Si se cambia el degradado en `LogoAnimado.kt`, hay que cambiar también estos tres colores. El paso a la app no se nota.
 - `windowLightStatusBar` y `windowLightNavigationBar`: íconos oscuros en las barras del sistema mientras se ve esa ventana (el fondo es claro).
 - El degradado y la animación los hace `PantallaBienvenida` en Compose, porque la *splash* del sistema no los permite.
 
@@ -754,9 +799,8 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | `ic_camara` | photo_camera |
 | `ic_compartir` | share (contorno) |
 | `ic_borrar` | delete |
-| `ic_borrar_contorno` | delete (contorno), en la tarjeta de PDF |
+| `ic_borrar_contorno` | delete (contorno), en el menú de la tarjeta de PDF |
 | `ic_descargar` | file_download (contorno) |
-| `ic_abrir` | open_in_new |
 | `ic_agregar` | add |
 | `ic_check` | check |
 | `ic_atras` | arrow_back |
@@ -769,6 +813,11 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | `ic_sin_recortar` | crop_free, Sin recortar |
 | `ic_recortar` | crop, Recortar (vuelve a los puntos de antes) |
 | `ic_pdf` | picture_as_pdf |
+
+**`ic_menu_opciones.xml`** — el botón del menú de las tarjetas. No es de Material Icons: se dibujó a mano copiando el ícono que eligió el usuario.
+- Un círculo azul petróleo (`#0B2A34`, el color de la imagen original) que llena la cuadrícula de 24x24.
+- Encima, en blanco, dos renglones cortos, un renglón largo abajo y un visto bueno. Son **trazos** (`strokeColor`, `strokeWidth="1.9"`, `strokeLineCap="round"` para las puntas redondas), no figuras rellenas: así cada línea se escribe con dos puntos (`M6.6,8.4L10.8,8.4`).
+- Se comparó con la imagen original dibujando los dos lado a lado con Python (PyMuPDF), hasta que coincidieron.
 
 **`ilustracion_escanear.xml`** — la ilustración de la portada: una hoja con texto y firma, un celular que la escanea (con el marco naranja de la app y una línea de escaneo azul), una insignia azul con un visto bueno y destellos decorativos. Es un `VectorDrawable` hecho a mano (no viene de Material Icons):
 - Se dibuja sobre una cuadrícula de 320x260 (`viewportWidth/Height`), y Android la escala a cualquier tamaño sin perder nitidez.
@@ -818,7 +867,8 @@ Trazados copiados de Material Icons (los mismos que genera *Vector Asset* en And
 | Desestructuración | `val (supIzq, supDer, infDer, infIzq) = lista` | 4 líneas con `lista.get(i)` | `ProcesadorPagina.kt` |
 | Pares | `imagen to esquinas` → `Pair` | Clase propia o `Map.Entry` | `EscanerViewModel.cargarFoto` |
 | Funciones de alcance | `apply { }`, `also { }`, `let { }` | Varias líneas repitiendo la variable | `Carpetas.kt`, `CargadorImagen.kt` |
-| `use` | `stream.use { ... }` | try-with-resources | `RepositorioDocumentos.kt`, `GeneradorPdf.kt` |
+| `use` | `stream.use { ... }` | try-with-resources | `RepositorioDocumentos.kt`, `GeneradorPdf.kt`, `PortadasPdf.kt` (tres anidados) |
+| Elvis encadenado | `leerDeDisco(archivo) ?: dibujar(...) ?: return null` prueba uno, si da `null` el siguiente, y si todos dan `null` sale | Varios `if (x == null)` seguidos | `PortadasPdf.leer` |
 | Propiedades delegadas | `val cargado by lazy { ... }`, `var x by mutableStateOf(...)` | Getter con inicialización perezosa / observable | `OpenCv.kt`, ViewModels |
 | `private set` | `var ocupado ... private set` | Getter público sin setter público | ViewModels |
 | Clase anónima | `object : ImageCapture.OnImageSavedCallback { ... }` | `new OnImageSavedCallback() { ... }` | `PantallaCamara.kt` |
@@ -867,7 +917,9 @@ En Java esto sería un `ExecutorService` + `Handler(Looper.getMainLooper())` par
 | `AndroidView` | Insertar una vista clásica (`PreviewView`) en Compose. | Cámara |
 | `Canvas` + `pointerInput` | Dibujo libre y gestos táctiles. | `EditorEsquinas` |
 | `viewModel()` | Obtiene el ViewModel del dueño actual (Activity o destino de navegación). | `NavegacionApp`, `PantallaInicio` |
-| `produceState` | Estado que se llena con una corrutina (por ejemplo, cargar una imagen). | `VisorPagina` |
+| `produceState` | Estado que se llena con una corrutina (por ejemplo, cargar una imagen). | `VisorPagina`, miniaturas de `PantallaInicio` |
+| `DropdownMenu` + `DropdownMenuItem` | Menú que se despliega junto a un botón; se muestra mientras su estado `expanded` sea `true`. | Menú de las tarjetas de `PantallaInicio` |
+| `Crossfade` | Cambia de un contenido a otro con un fundido cuando cambia su valor. | Miniatura de las tarjetas de `PantallaInicio` |
 | `Dialog` | Ventana encima de la pantalla actual; con `usePlatformDefaultWidth = false` ocupa toda la pantalla. | `VisorPagina` |
 | `detectTransformGestures` / `detectTapGestures` | Pellizcar, arrastrar y doble toque. | `ImagenConZoom` |
 | `selectable` + `selectableGroup` | Opciones de las que se elige una (como botones de radio), con su significado para TalkBack. | `PantallaFiltros` |
@@ -928,7 +980,7 @@ La app maneja fotos de documentos de estudiantes (tareas, carnés, notas), así 
 | Tema | Cómo está |
 |---|---|
 | **Internet** | La app no tiene el permiso `INTERNET` (`tools:node="remove"` lo borra aunque una librería lo pida). Android no le deja abrir ninguna conexión: nada sale del celular por la app. |
-| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargas". Sin ubicación, contactos, micrófono ni archivos del usuario. **Importar** usa el selector de fotos del sistema: la app solo recibe las fotos que el estudiante elige, sin permiso de galería. |
+| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargar". Sin ubicación, contactos, micrófono ni archivos del usuario. **Importar** usa el selector de fotos del sistema: la app solo recibe las fotos que el estudiante elige, sin permiso de galería. |
 | **Dónde quedan los archivos** | En la carpeta privada de la app (`files/` y `cache/`): otras apps no pueden leerla. |
 | **Compartir y Abrir** | El `FileProvider` solo expone `files/pdfs/`, nunca las fotos. Cada vez da permiso de **solo lectura** de **un** PDF a la app que el usuario elige (`FLAG_GRANT_READ_URI_PERMISSION`), y no está exportado (`exported="false"`): ninguna app puede pedirle archivos por su cuenta. |
 | **Datos ocultos en el PDF** | Revisado en un PDF real del OPPO: sin autor, sin fechas, sin programa creador, sin archivos adjuntos ni JavaScript. La foto de adentro **no tiene EXIF**: ni ubicación GPS ni modelo del celular (OpenCV guarda un JPEG limpio). La cámara tampoco guarda la ubicación (no se usa `setLocation`). |
@@ -948,7 +1000,7 @@ PdfBox trae BouncyCastle 1.72, una librería de cifrado de 2022:
 
 ### Lo que depende del usuario
 
-- **"Descargas"** copia el PDF a la carpeta pública `Download/EscanerPDF`: ahí lo ven el explorador de archivos y la computadora al conectar el celular. Borrarlo en la app no borra esa copia.
+- **"Descargar"** copia el PDF a la carpeta pública `Download/EscanerPDF`: ahí lo ven el explorador de archivos y la computadora al conectar el celular. Borrarlo en la app no borra esa copia.
 - **Compartir** envía el PDF a la app elegida (WhatsApp, Gmail, Drive…). Desde ese momento lo cuida esa app.
 
 ### Antes de subir a Play Store
@@ -1024,6 +1076,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [ ] Deslizadores de brillo y contraste en la pantalla de filtros (opcional, como en la referencia).
 - [x] **Detección de la hoja en vivo** en la cámara (área azul y "Mantén la cámara fija").
 - [x] **Versión 1.2** (`versionCode` 3).
+- [x] **Tarjetas nuevas en Inicio:** miniatura de la primera página (guardada en disco para que salga al instante), azul oscuro al 70% con sombra y menú con Compartir, Descargar y Borrar. Cerrar y la perilla con el mismo degradado, la bienvenida más oscura, los botones principales un poco más oscuros y el fondo de Inicio en degradado de blanco a gris claro.
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.

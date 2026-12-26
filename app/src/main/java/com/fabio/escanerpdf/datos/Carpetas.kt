@@ -11,6 +11,8 @@ object Carpetas {
 
     fun pdfs(contexto: Context): File = File(contexto.filesDir, "pdfs").apply { mkdirs() }
 
+    fun portadas(contexto: Context): File = File(contexto.cacheDir, "portadas").apply { mkdirs() }
+
     fun vaciar(carpeta: File) {
         carpeta.listFiles()?.forEach { it.deleteRecursively() }
     }

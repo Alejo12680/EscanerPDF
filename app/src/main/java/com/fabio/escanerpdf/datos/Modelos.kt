@@ -36,3 +36,8 @@ data class DocumentoPdf(
     val fechaModificacion: Long,
     val tamanoBytes: Long,
 )
+
+data class PortadaPdf(
+    val imagen: Bitmap,
+    val paginas: Int,
+)

@@ -7,7 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fabio.escanerpdf.datos.Carpetas
 import com.fabio.escanerpdf.datos.DocumentoPdf
+import com.fabio.escanerpdf.datos.PortadaPdf
+import com.fabio.escanerpdf.datos.PortadasPdf
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,7 +29,9 @@ class InicioViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
 
     fun refrescar() {
         viewModelScope.launch {
-            documentos = withContext(Dispatchers.IO) { repositorio.listar() }
+            documentos = withContext(Dispatchers.IO) {
+                repositorio.listar().also { PortadasPdf.preparar(carpetaPortadas(), it) }
+            }
         }
     }
 
@@ -51,6 +56,11 @@ class InicioViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
         }
     }
 
+    fun portadaGuardada(documento: DocumentoPdf): PortadaPdf? = PortadasPdf.guardada(documento)
+
+    suspend fun portada(documento: DocumentoPdf, ancho: Int, alto: Int): PortadaPdf? =
+        withContext(Dispatchers.IO) { PortadasPdf.leer(carpetaPortadas(), documento, ancho, alto) }
+
     fun uriCompartible(documento: DocumentoPdf): Uri = repositorio.uriCompartible(documento)
 
     fun mostrarMensaje(texto: String) {
@@ -60,4 +70,6 @@ class InicioViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
     fun mensajeMostrado() {
         mensaje = null
     }
+
+    private fun carpetaPortadas() = Carpetas.portadas(getApplication())
 }

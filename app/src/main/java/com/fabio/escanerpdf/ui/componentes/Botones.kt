@@ -28,19 +28,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.fabio.escanerpdf.ui.theme.AzulBotonClaro
-import com.fabio.escanerpdf.ui.theme.AzulBotonMedio
 import com.fabio.escanerpdf.ui.theme.AzulBotonOscuro
-import com.fabio.escanerpdf.ui.theme.AzulCristalClaro
-import com.fabio.escanerpdf.ui.theme.AzulCristalMedio
-import com.fabio.escanerpdf.ui.theme.AzulCristalOscuro
+import com.fabio.escanerpdf.ui.theme.AzulMarino
+import com.fabio.escanerpdf.ui.theme.AzulPrincipalClaro
+import com.fabio.escanerpdf.ui.theme.AzulPrincipalMedio
+import com.fabio.escanerpdf.ui.theme.AzulPrincipalOscuro
 import com.fabio.escanerpdf.ui.theme.AzulSuaveBorde
 import com.fabio.escanerpdf.ui.theme.AzulSuaveClaro
 import com.fabio.escanerpdf.ui.theme.AzulSuaveOscuro
 
-val DegradadoBoton = Brush.verticalGradient(listOf(AzulBotonClaro, AzulBotonMedio, AzulBotonOscuro))
+val DegradadoBoton = Brush.verticalGradient(listOf(AzulPrincipalClaro, AzulPrincipalMedio, AzulPrincipalOscuro))
 private val DegradadoSuave = Brush.verticalGradient(listOf(AzulSuaveClaro, AzulSuaveOscuro))
-private val DegradadoCristal = Brush.verticalGradient(listOf(AzulCristalClaro, AzulCristalMedio, AzulCristalOscuro))
+val DegradadoTarjeta = Brush.linearGradient(listOf(AzulMarino, AzulBotonOscuro))
 
 @Composable
 fun BotonDegradado(
@@ -78,8 +77,8 @@ fun BotonCristal(
     content: @Composable RowScope.() -> Unit,
 ) {
     BotonConFondo(
-        onClick, modifier, true, DegradadoCristal, Color.White, 3.dp,
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+        onClick, modifier, true, DegradadoTarjeta, Color.White, 3.dp,
+        BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
         PaddingValues(horizontal = 14.dp, vertical = 4.dp), 32.dp, content,
     )
 }

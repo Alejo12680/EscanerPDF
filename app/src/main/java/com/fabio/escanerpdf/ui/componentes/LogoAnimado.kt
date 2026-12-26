@@ -11,10 +11,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import com.fabio.escanerpdf.R
-import com.fabio.escanerpdf.ui.theme.AzulBotonClaro
-import com.fabio.escanerpdf.ui.theme.AzulSuaveOscuro
+import com.fabio.escanerpdf.ui.theme.AzulBotonMedio
+import com.fabio.escanerpdf.ui.theme.AzulSuaveBorde
 
-val DegradadoAzulado = Brush.verticalGradient(listOf(AzulSuaveOscuro, AzulBotonClaro))
+val DegradadoAzulado = Brush.verticalGradient(listOf(AzulSuaveBorde, AzulBotonMedio))
 
 private const val ANCHO_LOGO = 292f
 private const val ALTO_LOGO = 326f

@@ -7,12 +7,15 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,11 +28,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -37,26 +43,28 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.shadow.Shadow as SombraDifusa
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,19 +76,27 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fabio.escanerpdf.R
 import com.fabio.escanerpdf.datos.DocumentoPdf
+import com.fabio.escanerpdf.datos.PortadaPdf
 import com.fabio.escanerpdf.ui.componentes.BotonCristal
 import com.fabio.escanerpdf.ui.componentes.DeslizarParaEscanear
 import com.fabio.escanerpdf.ui.theme.AzulBotonOscuro
-import com.fabio.escanerpdf.ui.theme.AzulTarjetaMedio
-import com.fabio.escanerpdf.ui.theme.TextoSecundario
+import com.fabio.escanerpdf.ui.theme.AzulMarino
+import com.fabio.escanerpdf.ui.theme.GrisFondoClaro
+import com.fabio.escanerpdf.ui.theme.GrisFondoOscuro
+import com.fabio.escanerpdf.ui.theme.TextoPrincipal
 import com.fabio.escanerpdf.viewmodel.InicioViewModel
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-private val DESVANECIDO_TARJETA = 32.dp
-private val SombraLejana = SombraDifusa(radius = 20.dp, offset = DpOffset(0.dp, 10.dp), alpha = 0.26f)
-private val SombraCercana = SombraDifusa(radius = 4.dp, offset = DpOffset(0.dp, 2.dp), alpha = 0.14f)
+private val ANCHO_PORTADA = 56.dp
+private const val DURACION_FUNDIDO = 150
+private val ALTO_PORTADA = 74.dp
+private val FondoInicio = Brush.verticalGradient(listOf(Color.White, GrisFondoClaro, GrisFondoOscuro))
+private const val OPACIDAD_TARJETA = 0.7f
+private val FondoTarjeta = Brush.linearGradient(listOf(AzulMarino, AzulBotonOscuro).map { it.copy(alpha = OPACIDAD_TARJETA) })
+private val SombraLejana = Shadow(radius = 18.dp, offset = DpOffset(0.dp, 8.dp), color = AzulMarino, alpha = 0.35f)
+private val SombraCercana = Shadow(radius = 4.dp, offset = DpOffset(0.dp, 2.dp), alpha = 0.16f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,8 +147,12 @@ fun PantallaInicio(
     }
 
     Scaffold(
+        modifier = Modifier.background(FondoInicio),
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = {
                     Image(
                         painterResource(R.drawable.logo_nombre),
@@ -163,17 +183,26 @@ fun PantallaInicio(
         snackbarHost = { SnackbarHost(estadoSnackbar) },
     ) { relleno ->
         val documentos = inicioViewModel.documentos
+        val anchoPortada = with(LocalDensity.current) { ANCHO_PORTADA.roundToPx() }
+        val altoPortada = with(LocalDensity.current) { ALTO_PORTADA.roundToPx() }
         when {
             documentos == null -> Unit
             documentos.isEmpty() -> SinDocumentos(Modifier.padding(relleno))
             else -> LazyColumn(
                 modifier = Modifier.padding(relleno),
                 contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(documentos, key = { it.archivo.path }) { documento ->
+                    val portada by produceState(
+                        initialValue = inicioViewModel.portadaGuardada(documento),
+                        documento, anchoPortada, altoPortada,
+                    ) {
+                        value = inicioViewModel.portada(documento, anchoPortada, altoPortada)
+                    }
                     TarjetaDocumento(
                         documento = documento,
+                        portada = portada,
                         resaltado = documento.archivo == pdfResaltado,
                         alAbrir = {
                             val uri = inicioViewModel.uriCompartible(documento)
@@ -253,6 +282,7 @@ private fun SinDocumentos(modifier: Modifier = Modifier) {
 @Composable
 private fun TarjetaDocumento(
     documento: DocumentoPdf,
+    portada: PortadaPdf?,
     resaltado: Boolean,
     alAbrir: () -> Unit,
     alCompartir: () -> Unit,
@@ -263,90 +293,128 @@ private fun TarjetaDocumento(
     val fecha = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         .format(Date(documento.fechaModificacion))
     val tamano = Formatter.formatShortFileSize(contexto, documento.tamanoBytes)
+    val detalle = portada?.let { "${textoPaginas(it.paginas)} · $tamano" } ?: tamano
     val forma = RoundedCornerShape(20.dp)
-    val sombraTexto = Shadow(Color.Black.copy(alpha = 0.3f), Offset(0f, 2f), 4f)
-    val linea = MaterialTheme.colorScheme.outlineVariant
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .dropShadow(forma, SombraLejana)
             .dropShadow(forma, SombraCercana)
             .clip(forma)
-            .background(Color.White),
+            .background(FondoTarjeta)
+            .border(1.dp, Color.White.copy(alpha = 0.18f), forma)
+            .clickable(onClickLabel = "Abrir", role = Role.Button, onClick = alAbrir)
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawWithCache {
-                    val inicioDesvanecido = (1f - DESVANECIDO_TARJETA.toPx() / size.height).coerceIn(0f, 1f)
-                    val degradado = Brush.verticalGradient(
-                        0f to AzulBotonOscuro,
-                        inicioDesvanecido to AzulTarjetaMedio,
-                        1f to Color.White,
-                    )
-                    onDrawBehind { drawRect(degradado) }
-                }
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = DESVANECIDO_TARJETA),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_pdf),
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = Color.White,
+        Portada(portada)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                documento.nombre,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.height(4.dp))
+            if (resaltado) {
                 Text(
-                    documento.nombre,
-                    style = MaterialTheme.typography.titleMedium.copy(shadow = sombraTexto),
+                    "Recién creado",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .background(Color.White.copy(alpha = 0.22f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
-                Text(
-                    if (resaltado) "Recién creado · $tamano" else "$fecha · $tamano",
-                    style = MaterialTheme.typography.bodySmall.copy(shadow = sombraTexto),
-                    color = Color.White.copy(alpha = 0.9f),
+            } else {
+                Text(fecha, style = MaterialTheme.typography.bodySmall, color = Color.White)
+            }
+            Text(detalle, style = MaterialTheme.typography.bodySmall, color = Color.White)
+        }
+        MenuDocumento(alCompartir = alCompartir, alGuardar = alGuardar, alBorrar = alBorrar)
+    }
+}
+
+@Composable
+private fun Portada(portada: PortadaPdf?) {
+    val forma = RoundedCornerShape(8.dp)
+    Crossfade(
+        targetState = portada,
+        animationSpec = tween(DURACION_FUNDIDO),
+        label = "portada",
+        modifier = Modifier
+            .size(ANCHO_PORTADA, ALTO_PORTADA)
+            .shadow(3.dp, forma)
+            .background(Color.White),
+    ) { actual ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (actual != null) {
+                val imagen = remember(actual) { actual.imagen.asImageBitmap() }
+                val horizontal = imagen.width > imagen.height
+                Image(
+                    bitmap = imagen,
+                    contentDescription = null,
+                    contentScale = if (horizontal) ContentScale.Fit else ContentScale.Crop,
+                    alignment = if (horizontal) Alignment.Center else Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_pdf),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                    tint = AzulBotonOscuro,
                 )
             }
-        }
-        HorizontalDivider(color = linea)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            BotonAccion(R.drawable.ic_abrir, "Abrir", "Abrir", alAbrir, Modifier.weight(1f))
-            VerticalDivider(color = linea)
-            BotonAccion(R.drawable.ic_compartir, "Compartir", "Compartir", alCompartir, Modifier.weight(1f))
-            VerticalDivider(color = linea)
-            BotonAccion(R.drawable.ic_descargar, "Descargas", "Guardar en Descargas", alGuardar, Modifier.weight(1f))
-            VerticalDivider(color = linea)
-            BotonAccion(R.drawable.ic_borrar_contorno, "Borrar", "Borrar", alBorrar, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun BotonAccion(
-    @DrawableRes icono: Int,
-    texto: String,
-    descripcion: String,
-    alTocar: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clickable(onClick = alTocar)
-            .semantics { contentDescription = descripcion }
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(painterResource(icono), contentDescription = null, modifier = Modifier.size(22.dp), tint = TextoSecundario)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            texto,
-            style = MaterialTheme.typography.labelMedium,
-            color = TextoSecundario,
-            maxLines = 1,
-        )
+private fun MenuDocumento(alCompartir: () -> Unit, alGuardar: () -> Unit, alBorrar: () -> Unit) {
+    var abierto by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { abierto = true }) {
+            Image(
+                painterResource(R.drawable.ic_menu_opciones),
+                contentDescription = "Opciones del documento",
+                modifier = Modifier.size(36.dp),
+            )
+        }
+        DropdownMenu(
+            expanded = abierto,
+            onDismissRequest = { abierto = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = Color.White,
+        ) {
+            OpcionMenu(R.drawable.ic_compartir, "Compartir", TextoPrincipal) {
+                abierto = false
+                alCompartir()
+            }
+            OpcionMenu(R.drawable.ic_descargar, "Descargar", TextoPrincipal) {
+                abierto = false
+                alGuardar()
+            }
+            OpcionMenu(R.drawable.ic_borrar_contorno, "Borrar", MaterialTheme.colorScheme.error) {
+                abierto = false
+                alBorrar()
+            }
+        }
     }
 }
+
+@Composable
+private fun OpcionMenu(@DrawableRes icono: Int, texto: String, color: Color, alTocar: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(texto, color = color) },
+        leadingIcon = { Icon(painterResource(icono), contentDescription = null, tint = color) },
+        onClick = alTocar,
+    )
+}
+
+private fun textoPaginas(paginas: Int): String = if (paginas == 1) "1 página" else "$paginas páginas"

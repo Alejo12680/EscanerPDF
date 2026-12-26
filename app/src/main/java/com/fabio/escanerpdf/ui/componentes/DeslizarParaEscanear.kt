@@ -102,8 +102,8 @@ fun DeslizarParaEscanear(alCompletar: () -> Unit, modifier: Modifier = Modifier)
                 .offset { IntOffset(desplazamiento.roundToInt(), 0) }
                 .size(LADO_PERILLA)
                 .shadow(6.dp, CircleShape, spotColor = AzulBotonOscuro)
-                .background(DegradadoBoton, CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                .background(DegradadoTarjeta, CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
                 .draggable(
                     orientation = Orientation.Horizontal,
                     state = rememberDraggableState { delta ->

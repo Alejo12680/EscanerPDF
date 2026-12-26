@@ -17,6 +17,7 @@ import com.fabio.escanerpdf.datos.EstadoCreacionPdf
 import com.fabio.escanerpdf.datos.Filtro
 import com.fabio.escanerpdf.datos.ImportadorFotos
 import com.fabio.escanerpdf.datos.PaginaEscaneada
+import com.fabio.escanerpdf.datos.PortadasPdf
 import com.fabio.escanerpdf.datos.Punto
 import com.fabio.escanerpdf.datos.RepositorioDocumentos
 import com.fabio.escanerpdf.procesamiento.CargadorImagen
@@ -306,7 +307,15 @@ class EscanerViewModel(aplicacion: Application) : AndroidViewModel(aplicacion) {
             try {
                 val inicio = SystemClock.elapsedRealtime()
                 val archivo = withContext(Dispatchers.IO) {
-                    repositorio.archivoParaNuevoPdf(nombre).also { GeneradorPdf.crear(contexto, paginasDelPdf, it) }
+                    repositorio.archivoParaNuevoPdf(nombre).also { destino ->
+                        GeneradorPdf.crear(contexto, paginasDelPdf, destino)
+                        PortadasPdf.guardar(
+                            Carpetas.portadas(contexto),
+                            repositorio.documentoDe(destino),
+                            paginasDelPdf.first().miniatura,
+                            paginasDelPdf.size,
+                        )
+                    }
                 }
                 delay(DURACION_MINIMA_CREANDO - (SystemClock.elapsedRealtime() - inicio))
                 estadoPdf = EstadoCreacionPdf.LISTO

@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -95,8 +96,15 @@ private val ALTO_PORTADA = 74.dp
 private val FondoInicio = Brush.verticalGradient(listOf(Color.White, GrisFondoClaro, GrisFondoOscuro))
 private const val OPACIDAD_TARJETA = 0.7f
 private val FondoTarjeta = Brush.linearGradient(listOf(AzulMarino, AzulBotonOscuro).map { it.copy(alpha = OPACIDAD_TARJETA) })
-private val SombraLejana = Shadow(radius = 18.dp, offset = DpOffset(0.dp, 8.dp), color = AzulMarino, alpha = 0.35f)
-private val SombraCercana = Shadow(radius = 4.dp, offset = DpOffset(0.dp, 2.dp), alpha = 0.16f)
+private val SombraLejana = Shadow(radius = 22.dp, offset = DpOffset(4.dp, 12.dp), color = AzulMarino, alpha = 0.6f)
+private val SombraCercana = Shadow(radius = 6.dp, offset = DpOffset(0.dp, 3.dp), alpha = 0.3f)
+private val BrilloExterior = Shadow(radius = 16.dp, offset = DpOffset((-6).dp, (-6).dp), color = Color.White, alpha = 1f)
+private val BrilloInterior = Shadow(radius = 6.dp, offset = DpOffset(2.dp, 2.dp), color = Color.White, alpha = 0.6f)
+private val SombraInterior = Shadow(radius = 14.dp, offset = DpOffset((-2).dp, (-3).dp), color = AzulMarino, alpha = 0.25f)
+private val Reflejo = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.55f to Color.Transparent)
+private val BordeBrillante = Brush.linearGradient(
+    listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.35f)),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,8 +197,10 @@ fun PantallaInicio(
             documentos == null -> Unit
             documentos.isEmpty() -> SinDocumentos(Modifier.padding(relleno))
             else -> LazyColumn(
-                modifier = Modifier.padding(relleno),
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 32.dp),
+                modifier = Modifier
+                    .padding(relleno)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(documentos, key = { it.archivo.path }) { documento ->
@@ -299,11 +309,15 @@ private fun TarjetaDocumento(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .dropShadow(forma, BrilloExterior)
             .dropShadow(forma, SombraLejana)
             .dropShadow(forma, SombraCercana)
             .clip(forma)
             .background(FondoTarjeta)
-            .border(1.dp, Color.White.copy(alpha = 0.18f), forma)
+            .background(Reflejo)
+            .innerShadow(forma, SombraInterior)
+            .innerShadow(forma, BrilloInterior)
+            .border(1.dp, BordeBrillante, forma)
             .clickable(onClickLabel = "Abrir", role = Role.Button, onClick = alAbrir)
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

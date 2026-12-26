@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.fabio.escanerpdf.ui.componentes.DegradadoAzulado
 import com.fabio.escanerpdf.ui.componentes.LINEA_EN_REPOSO
 import com.fabio.escanerpdf.ui.componentes.LogoAnimado
+import com.fabio.escanerpdf.ui.componentes.ResplandorLogo
 import com.fabio.escanerpdf.ui.theme.AzulBotonOscuro
 import com.fabio.escanerpdf.ui.theme.TextoPrincipal
 
@@ -47,6 +48,7 @@ fun CapaCreandoPdf(listo: Boolean, totalPaginas: Int) {
         modifier = Modifier
             .fillMaxSize()
             .background(DegradadoAzulado)
+            .background(ResplandorLogo)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

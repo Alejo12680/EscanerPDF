@@ -85,6 +85,7 @@ app/src/main/
 │   ├── drawable/fondo_bienvenida.xml  Degradado azulado de la ventana al abrir (Android 7 a 11)
 │   ├── mipmap-anydpi-v26/             Ícono adaptable (Android 8+)
 │   ├── mipmap-*dpi/ic_launcher*.webp  Ícono en imagen para Android 7
+│   ├── raw/sonido_mas.wav             Sonido de la bienvenida cuando aparece el "+"
 │   ├── values/themes.xml              Tema de la ventana (fondo al abrir)
 │   ├── values-v31/themes.xml          Pantalla de inicio del sistema (Android 12+)
 │   └── xml/file_paths.xml             Carpetas que el FileProvider puede compartir
@@ -115,6 +116,7 @@ app/src/main/
     └── ui/
         ├── navegacion/NavegacionApp.kt   Rutas y pila de pantallas
         ├── bienvenida/PantallaBienvenida.kt  Logo animado al abrir la app
+        ├── bienvenida/SonidoBienvenida.kt    Reproduce el sonido del "+" (respeta el modo silencio)
         ├── inicio/PantallaInicio.kt      Lista de PDFs: tarjetas con miniatura y menú
         ├── inicio/AccionesPdf.kt         Intents de Abrir y Compartir
         ├── camara/PantallaCamara.kt      Permiso, vista previa, hoja en vivo (área azul) y captura
@@ -554,7 +556,24 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - **Botón Cerrar** (`alCerrarApp`): `finishAndRemoveTask()` cierra la Activity y la quita de las apps recientes; luego `Process.killProcess(Process.myPid())` termina el proceso. Normalmente Android prefiere manejar el cierre él mismo, pero aquí se pidió que la app no quede en segundo plano.
 
 **`bienvenida/PantallaBienvenida.kt`** — lo primero que se ve al abrir la app:
-- Fondo `DegradadoAzulado` (`#C3D6FF` arriba → `#4C7DE6` abajo) y, detrás del logo, un resplandor blanco suave (`Brush.radialGradient` de blanco al 75% a transparente). Antes iba de `#DCE7FF` a `#86B7FF`; se oscureció para que combine con el azul de las tarjetas de Inicio. La capa "Creando tu PDF…" usa el mismo fondo.
+- Fondo `DegradadoAzulado` (`AzulBotonClaro` `#86B7FF` arriba → `AzulBotonOscuro` `#1F4FD8` abajo) y, detrás del logo, un resplandor blanco suave (`ResplandorLogo`: `Brush.radialGradient` de blanco al 75% a transparente). El usuario lo pidió más oscuro dos veces (empezó en `#DCE7FF` → `#86B7FF` y pasó por `#C3D6FF` → `#4C7DE6`), para que combine con el azul de las tarjetas de Inicio. El resplandor mantiene claro el centro, así el logo y el nombre (que son oscuros) se siguen leyendo. La capa "Creando tu PDF…" usa el mismo fondo y el mismo resplandor.
+- **Velo de arranque** (`velo`, solo en Android 12 en adelante): encima del degradado hay un rectángulo del color sólido de la *splash* del sistema (`colorResource(R.color.fondo_bienvenida)`, `#5383EC`), que se desvanece en 0,6 s (`DURACION_VELO`). Así, el primer cuadro de la bienvenida es idéntico a la pantalla azul del sistema y el degradado "aparece" sobre ella, en vez de cambiar de golpe. El logo está encima del velo, así que su animación no cambia.
+  - **Por qué:** desde Android 12, al tocar el ícono el sistema muestra su propia pantalla mientras la app arranca, y esa pantalla solo admite **un color sólido**, no un degradado (ver la sección 5.8). El velo es la forma de que se vea como una sola pantalla que se convierte en el degradado.
+  - En Android 7 a 11 el velo empieza invisible (`Animatable(0f)`): ahí el sistema ya muestra el degradado (`fondo_bienvenida.xml`), y un velo sólido se vería como un parpadeo.
+  - El color sale de `colors.xml` y no está repetido en el código: si se cambia el de la *splash*, el velo cambia solo.
+- **Sonido del "+":** justo antes de que el "+" salte (`mas.animateTo`), `sonido.reproducirMas()` suena una vez: un "pop" corto que sube de tono y una campanita (0,55 s).
+  - `remember { SonidoBienvenida(contexto) }` lo prepara al entrar a la pantalla y `DisposableEffect(sonido) { onDispose { sonido.liberar() } }` lo libera al salir. Es el equivalente de crear algo en `onCreate` y soltarlo en `onDestroy`.
+  - Se prepara al principio porque cargar el sonido toma un momento; cuando llega el "+" (más o menos 1,2 s después) ya está listo.
+
+**`bienvenida/SonidoBienvenida.kt`** — reproduce el sonido de la bienvenida:
+- Usa `SoundPool`, la clase de Android para sonidos cortos (los carga en memoria y los reproduce sin demora). `MediaPlayer` sirve para música o audios largos y tarda más en empezar.
+- `load(contexto, R.raw.sonido_mas, 1)` carga `res/raw/sonido_mas.wav`. La carga es asíncrona: `setOnLoadCompleteListener` avisa cuando terminó (`cargado = true`). Si todavía no cargó cuando llega el "+", simplemente no suena.
+- **Respeta el modo silencio y vibración:** solo suena si `AudioManager.ringerMode` es `RINGER_MODE_NORMAL`. Así no suena en clase con el celular en silencio. Se comprobó en el emulador: en modo normal Android registró la reproducción; en vibración, no.
+- `AudioAttributes` con `USAGE_MEDIA`: el volumen es el de multimedia (el mismo de los videos), que el usuario controla con los botones de volumen. No pide el foco de audio, así que no pausa la música que esté sonando: se mezcla encima.
+- `VOLUMEN = 0.8f`: el sonido suena al 80% del volumen de multimedia.
+- No necesita ningún permiso.
+- **El archivo** `sonido_mas.wav` se generó con Python (numpy y el módulo `wave`): un barrido de 520 a 980 Hz con caída rápida (el "pop") y dos tonos, Mi6 (1318,5 Hz) y Si6 (1975,5 Hz), con caída suave (la campanita). Mono, 44,1 kHz, 16 bits, 48 KB. Como es propio, no hay licencia que revisar.
+  - **Para cambiarlo:** reemplazar `res/raw/sonido_mas.wav` por otro sonido corto con el mismo nombre (WAV, OGG o MP3 sirven; con otra extensión, borrar el `.wav`). Si se baja de internet, revisar que su licencia permita usarlo en una app (por ejemplo, las de dominio público o CC0).
 - Animación de unos 1,7 s, escrita como una secuencia dentro de `LaunchedEffect(Unit)`:
   1. El logo aparece (transparencia de 0 a 1) y crece de 85% a 100%.
   2. El nombre "EscanerPDF" aparece subiendo 16 dp.
@@ -584,16 +603,26 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
   - **Centro:** el nombre en blanco y en seminegrita (hasta 2 líneas, con `…` si es más largo), la fecha y luego "3 páginas · 393 kB", también en blanco pero con letra más chica. El PDF recién creado muestra una etiqueta **"Recién creado"** en lugar de la fecha: letra blanca sobre una píldora blanca al 22% (`background(..., CircleShape)` entre dos `padding`). Antes era texto azul claro, que sobre la tarjeta más transparente casi no se leía.
   - **Derecha:** el botón del menú (`MenuDocumento`).
   - **Tocar la tarjeta abre el PDF** (`clickable` en toda la fila, con `onClickLabel = "Abrir"` para que TalkBack anuncie la acción "Abrir"). Ya no hay un botón Abrir aparte.
-- **El fondo** (`FondoTarjeta`) es un degradado en diagonal (`Brush.linearGradient`, de la esquina superior izquierda a la inferior derecha) entre `AzulMarino` (`#0E2A6E`) y `AzulBotonOscuro` (`#1F4FD8`), los dos al **70%** (`OPACIDAD_TARJETA`): deja ver un poco lo que hay detrás, incluida la sombra, como un vidrio azul. Encima lleva un borde blanco de 1 dp al 18%, que da el filo del vidrio.
+- **El fondo** (`FondoTarjeta`) es un degradado en diagonal (`Brush.linearGradient`, de la esquina superior izquierda a la inferior derecha) entre `AzulMarino` (`#0E2A6E`) y `AzulBotonOscuro` (`#1F4FD8`), los dos al **70%** (`OPACIDAD_TARJETA`): deja ver un poco lo que hay detrás, incluida la sombra, como un vidrio azul. Los efectos de luz y relieve están en el punto siguiente.
   - `listOf(AzulMarino, AzulBotonOscuro).map { it.copy(alpha = OPACIDAD_TARJETA) }`: `map` aplica la misma transparencia a cada color de la lista (como un `stream().map(...)` de Java).
   - Contraste del texto blanco (ya mezclado el azul con el fondo blanco): 5,4:1 a la izquierda, 4,3:1 en el centro y 3,7:1 donde terminan los nombres largos, cerca del botón del menú. El mínimo recomendado para texto pequeño es 4,5:1. Con el 92% de antes era más alto; si al sol se lee mal, subir `OPACIDAD_TARJETA` a 0,8 lo arregla.
-- **La sombra** usa `Modifier.dropShadow` (Compose 1.9 en adelante), dos veces:
-  - `SombraCercana`: pequeña (4 dp de difuminado, 2 dp hacia abajo), negra al 16% y pegada a la tarjeta.
-  - `SombraLejana`: grande y suave (18 dp de difuminado, 8 dp hacia abajo) y **azul marino** al 35%: una sombra del color de la tarjeta se ve más natural que una gris.
-  - Juntas imitan una sombra real: oscura junto al objeto y difusa lejos de él.
+  - **Dónde cambiar la transparencia:** `private const val OPACIDAD_TARJETA = 0.7f`, arriba en `PantallaInicio.kt`. Es la opacidad, no la transparencia: `1f` es azul sólido, `0.7f` deja pasar el 30% de lo de atrás y `0.5f` la mitad.
+  - **Por qué casi no se nota:** detrás de la tarjeta solo hay un fondo liso casi blanco. Una tarjeta transparente sobre un fondo liso se ve igual que una tarjeta sólida de un azul más claro; la transparencia solo "se ve" cuando detrás hay algo con forma o color distinto (ondas, figuras, una foto).
+- **Estilo moderno con relieve** (como la referencia del usuario, pero en azul): la idea es que la luz viene de **arriba a la izquierda**. Por eso ese lado de la tarjeta brilla y el de abajo a la derecha hace sombra, y la tarjeta parece levantada del fondo. Los colores del degradado no cambian; todo lo que se agrega es blanco o azul marino con transparencia.
+  - **Por fuera** (`Modifier.dropShadow`, Compose 1.9 en adelante; se dibuja detrás de la tarjeta):
+    - `BrilloExterior`: un resplandor **blanco** (16 dp de difuminado) corrido 6 dp hacia arriba y a la izquierda. Sobre el fondo gris de Inicio se ve como un halo de luz en ese lado; arriba, donde el fondo es casi blanco, casi no se nota.
+    - `SombraLejana`: grande (22 dp de difuminado), corrida 4 dp a la derecha y 12 dp hacia abajo, **azul marino** al 60%. Una sombra del color de la tarjeta se ve más natural que una gris.
+    - `SombraCercana`: pequeña (6 dp de difuminado, 3 dp hacia abajo), negra al 30% y pegada a la tarjeta.
+    - Juntas imitan una sombra real: oscura junto al objeto y difusa lejos de él.
+  - **Por dentro** (encima del degradado):
+    - `Reflejo`: un segundo `background` blanco al 16% arriba que se desvanece a la mitad de la tarjeta (`Brush.verticalGradient(0f to ..., 0.55f to Color.Transparent)`; cada `posición to color` es una parada del degradado). Es el brillo de un vidrio iluminado desde arriba.
+    - `Modifier.innerShadow`: como `dropShadow`, pero se dibuja **dentro** de la forma, pegada a sus bordes. `SombraInterior` (azul marino al 25%, corrida hacia arriba a la izquierda, así que aparece en los bordes de abajo y de la derecha) y `BrilloInterior` (blanco al 60%, corrido hacia abajo a la derecha, así que aparece en los bordes de arriba y de la izquierda). Juntas dan el bisel: el canto de arriba se ve iluminado y el de abajo en sombra.
+    - `BordeBrillante`: el borde de 1 dp con un degradado blanco en diagonal, al 85% arriba a la izquierda, casi invisible en el medio y al 35% abajo a la derecha. Es el filo del vidrio que agarra la luz. `border` acepta un `Brush` igual que `background`.
+  - Se probaron dos versiones en el emulador. En la primera la sombra interior era más fuerte (45%) y oscurecía los bordes, así que el azul se veía distinto; se dejó suave para que el degradado siga igual.
+  - `innerShadow` se dibuja **encima** de lo que tiene adentro, pero solo cerca de los bordes (unos 8 a 16 dp). El texto y la miniatura empiezan a 12 dp del borde, así que casi no los toca.
   - **Por qué no `Modifier.shadow`:** usa la elevación de Android, que limita la opacidad desde el sistema. Por eso una sombra de 10 dp de elevación se veía clara.
   - La sombra de forma es `androidx.compose.ui.graphics.shadow.Shadow`. Hay otra clase `Shadow` en `androidx.compose.ui.graphics`, que es la sombra del **texto**; si algún día se usan las dos en el mismo archivo, una se importa con otro nombre (`import ...shadow.Shadow as SombraDifusa`).
-  - La lista tiene 32 dp de margen abajo y 16 dp entre tarjetas, para que la sombra no se corte.
+  - La lista tiene 48 dp de margen abajo y 16 dp entre tarjetas, y ocupa todo el alto disponible (`fillMaxSize`), para que la sombra no se corte. Una `LazyColumn` recorta lo que se dibuja fuera de ella; si solo mide lo que ocupan las tarjetas, la sombra de la última quedaba cortada en una línea recta.
 - **Cargar la miniatura** (en el `items` de la `LazyColumn`):
   - `produceState(initialValue = portadaGuardada(documento), documento) { value = portada(...) }`: un estado que se llena con una corrutina. Empieza con la miniatura de la memoria (gracias a `preparar`, casi siempre ya está, y la tarjeta aparece con ella desde el primer cuadro) y la corrutina la busca en disco o la dibuja si falta.
   - Como la `LazyColumn` solo compone las tarjetas visibles, solo se buscan las miniaturas que se ven.
@@ -681,7 +710,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - El botón dice "Agregar" porque "Agregar página" no cabe en una línea en celulares angostos.
 
 **`revision/CapaCreandoPdf.kt`** — la pantalla de espera de Crear PDF:
-- Mismo fondo azulado que la bienvenida, el logo con la línea roja subiendo y bajando sin parar (`rememberInfiniteTransition` con `RepeatMode.Reverse`, 0,9 s por recorrido), el título y una barra de progreso.
+- Mismo fondo azulado que la bienvenida, con el mismo resplandor blanco detrás (`.background(DegradadoAzulado).background(ResplandorLogo)`: dos fondos, uno encima del otro), para que el texto gris oscuro se lea sobre el azul. El logo con la línea roja subiendo y bajando sin parar (`rememberInfiniteTransition` con `RepeatMode.Reverse`, 0,9 s por recorrido), el título y una barra de progreso.
 - Mientras se crea: "Creando tu PDF…", "Uniendo N páginas" y una barra **indeterminada** (va y viene, porque no se sabe cuánto falta: casi todo el tiempo se va en `documento.save()`, que es un solo paso).
 - Al terminar: "¡PDF listo!", "Abriendo tus documentos", la línea roja quieta en su lugar y la barra llena.
 - `semantics { liveRegion = LiveRegionMode.Polite }`: TalkBack lee los cambios de texto sin que el usuario toque nada.
@@ -726,7 +755,7 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 - Las tres usan la misma cuadrícula (292x326), así que quedan alineadas sin cálculos.
 - `posicionLinea` va de `0f` (arriba de la hoja) a `1f` (abajo). `LINEA_EN_REPOSO` (≈0,53) es donde está la línea en el diseño original.
 - Recibe **funciones** (`() -> Float`) en vez de números: quien llama pasa `{ linea.value }` y el valor se lee recién al dibujar (ver `graphicsLayer` en la sección 7).
-- `DegradadoAzulado` (el fondo de la bienvenida y de la capa de espera) está en este archivo porque siempre acompaña al logo.
+- `DegradadoAzulado` y `ResplandorLogo` (el fondo de la bienvenida y de la capa de espera) están en este archivo porque siempre acompañan al logo.
 
 **`theme/Color.kt` y `theme/Theme.kt`** — los colores de la app:
 
@@ -734,9 +763,8 @@ Historia de los ajustes (probados siempre con las mismas fotos reales):
 |---|---|---|
 | `PistaDeslizador` | `#DCE8F4` | Pista de la barra "Desliza para escanear" y fondo de la página y de las miniaturas en Filtros. |
 | `AzulPrincipalClaro` → `AzulPrincipalMedio` → `AzulPrincipalOscuro` | `#6A9CF5` → `#3866DE` → `#1A45C4` | `DegradadoBoton`, el de `BotonDegradado` (Siguiente, Listo, Crear PDF…). |
-| `AzulBotonClaro`, `AzulBotonMedio`, `AzulBotonOscuro` | `#86B7FF`, `#4C7DE6`, `#1F4FD8` | El área azul de la hoja en vivo en la cámara (borde y relleno). `AzulBotonMedio` es el final del degradado de la bienvenida. `AzulBotonOscuro` es el `primary` del tema (filtro elegido, textos de los diálogos, indicadores de carga), el color de las sombras azuladas y parte del degradado de las tarjetas. |
+| `AzulBotonClaro`, `AzulBotonMedio`, `AzulBotonOscuro` | `#86B7FF`, `#4C7DE6`, `#1F4FD8` | El área azul de la hoja en vivo en la cámara (borde y relleno). `AzulBotonClaro` → `AzulBotonOscuro` es el degradado de la bienvenida. `AzulBotonOscuro` es el `primary` del tema (filtro elegido, textos de los diálogos, indicadores de carga), el color de las sombras azuladas y parte del degradado de las tarjetas. |
 | Blanco → `GrisFondoClaro` → `GrisFondoOscuro` | `#FFFFFF` → `#EEF0F5` → `#D6DAE4` | Fondo de Inicio. |
-| `AzulSuaveBorde` → `AzulBotonMedio` | `#C3D6FF` → `#4C7DE6` | `DegradadoAzulado`: fondo de la bienvenida y de la capa "Creando tu PDF…". |
 | `AzulSuaveClaro` → `AzulSuaveOscuro` | `#F3F7FF` → `#DCE7FF` | Degradado de `BotonSuave`. `AzulSuaveOscuro` también es el `secondaryContainer` del tema. |
 | `Naranja` | `#E67E22` | Marco y puntos de la pantalla de recorte. |
 | `AzulMarino` → `AzulBotonOscuro` | `#0E2A6E` → `#1F4FD8` | Degradado de las tarjetas de PDF en Inicio (al 70%) y, sin transparencia, del botón Cerrar y de la perilla para deslizar (`DegradadoTarjeta`). `AzulMarino` también da el color de la sombra de las tarjetas. |
@@ -763,13 +791,16 @@ Con Compose no hay un layout XML por pantalla: la Activity llama a `enableEdgeTo
 
 | Capa | Archivo | Qué es |
 |---|---|---|
-| `background` | `drawable/ic_launcher_background.xml` | Degradado de `#DCE7FF` a `#86B7FF`, el de la bienvenida antes de oscurecerla. El ícono no se cambió. |
+| `background` | `drawable/ic_launcher_background.xml` | Degradado de `#86B7FF` a `#1F4FD8`, el mismo de la bienvenida. Antes iba de `#DCE7FF` a `#86B7FF`; el usuario lo pidió más oscuro dos veces. |
 | `foreground` | `drawable/ic_launcher_foreground.xml` | El logo a color, centrado. |
 | `monochrome` | `drawable/ic_launcher_monochrome.xml` | El logo en un solo color y sin rellenos blancos, para los **íconos temáticos** de Android 13 (el sistema lo pinta con los colores del fondo de pantalla). |
 
 - Cada celular recorta el ícono con su propia forma: cuadrado redondeado (como el OPPO), círculo, gota… Por eso el logo debe quedar dentro del **círculo seguro de 66 dp** del centro: nunca se recorta, sea cual sea la forma.
 - El logo usa 1,7 veces su tamaño de Illustrator: su punto más lejano (la punta del "+") queda a 33 dp del centro.
 - Android 7 (API 24 y 25) no tiene íconos adaptables y usa las imágenes `mipmap-*dpi/ic_launcher.webp` (cuadrado redondeado) e `ic_launcher_round.webp` (círculo), de 48 a 192 px según la densidad de la pantalla.
+  - Estas imágenes tienen el fondo pintado adentro, así que al cambiar el color del fondo hay que generarlas de nuevo. Se hizo con Python (PyMuPDF y PIL): se dibujan las dos capas (`ic_launcher_background` y `ic_launcher_foreground`) en su lienzo de 108x108, se escala el lienzo completo al tamaño de cada densidad y se recorta con la misma forma (la transparencia) de la imagen anterior.
+  - Antes de escribirlas se comprobó el método regenerando las imágenes con los colores **viejos**: salieron prácticamente iguales a las originales (diferencia media de 0,2 a 0,6 sobre 255 por color).
+  - Se guardan como WebP sin pérdida.
 - Se borró el ícono anterior (`scanner_paper`).
 
 **Cómo cambiar el ícono en el futuro desde Android Studio:**
@@ -784,11 +815,15 @@ Con Compose no hay un layout XML por pantalla: la Activity llama a `enableEdgeTo
 **Pantalla de inicio (*splash*):**
 - Android muestra una ventana desde que se toca el ícono hasta que la app dibuja su primera pantalla.
 - **Android 12 en adelante:** esa ventana es la *splash screen* del sistema, configurada en `values-v31/themes.xml` (la carpeta `-v31` solo se usa en Android 12+). Solo admite un **color sólido**, no un degradado:
-  - `windowSplashScreenBackground` = `#88AAF3`, el color de la mitad del degradado (`fondo_bienvenida` en `colors.xml`).
+  - `windowSplashScreenBackground` = `#5383EC`, el color de la mitad del degradado (`fondo_bienvenida` en `colors.xml`).
   - `windowSplashScreenAnimatedIcon` = transparente. Si se mostrara el ícono, saltaría de tamaño y lugar al pasar al logo de la bienvenida. Así se ve un instante azul y luego aparece el logo con su animación.
-- **Android 7 a 11:** se ve el `windowBackground` del tema (`values/themes.xml`), que aquí es `drawable/fondo_bienvenida.xml`: un `<shape>` con `<gradient android:angle="270">` (de arriba hacia abajo), el mismo degradado de la bienvenida (`fondo_bienvenida_arriba` `#C3D6FF` y `fondo_bienvenida_abajo` `#4C7DE6`). Si se cambia el degradado en `LogoAnimado.kt`, hay que cambiar también estos tres colores. El paso a la app no se nota.
+- **Android 7 a 11:** se ve el `windowBackground` del tema (`values/themes.xml`), que aquí es `drawable/fondo_bienvenida.xml`: un `<shape>` con `<gradient android:angle="270">` (de arriba hacia abajo), el mismo degradado de la bienvenida (`fondo_bienvenida_arriba` `#86B7FF` y `fondo_bienvenida_abajo` `#1F4FD8`). Si se cambia el degradado en `LogoAnimado.kt`, hay que cambiar también estos tres colores y el fondo del ícono (`ic_launcher_background.xml`, y regenerar los `.webp` de Android 7). El paso a la app no se nota.
 - `windowLightStatusBar` y `windowLightNavigationBar`: íconos oscuros en las barras del sistema mientras se ve esa ventana (el fondo es claro).
 - El degradado y la animación los hace `PantallaBienvenida` en Compose, porque la *splash* del sistema no los permite.
+- **No se puede poner un degradado en la *splash* de Android 12 o más.** La dibuja el sistema antes de que arranque la app y solo acepta un color (`windowSplashScreenBackground`). Aunque el `windowBackground` del tema sea un degradado, la *splash* no lo dibuja como degradado. El ícono que permite (`windowSplashScreenAnimatedIcon`) va recortado en un círculo en el centro, así que tampoco sirve para cubrir la pantalla. Lo que se hizo:
+  - el color sólido es el de la mitad del degradado (`#5383EC`);
+  - la bienvenida empieza con un velo de ese mismo color que se desvanece (ver `PantallaBienvenida.kt`), así el paso al degradado es suave;
+  - esa pantalla dura lo que tarda la app en dibujar su primer cuadro. En la versión debug (la que se instala desde Android Studio) es más lenta que en la de Play Store, porque la versión debug no está optimizada.
 
 **Íconos de los botones (`res/drawable`)**
 
@@ -920,6 +955,7 @@ En Java esto sería un `ExecutorService` + `Handler(Looper.getMainLooper())` par
 | `produceState` | Estado que se llena con una corrutina (por ejemplo, cargar una imagen). | `VisorPagina`, miniaturas de `PantallaInicio` |
 | `DropdownMenu` + `DropdownMenuItem` | Menú que se despliega junto a un botón; se muestra mientras su estado `expanded` sea `true`. | Menú de las tarjetas de `PantallaInicio` |
 | `Crossfade` | Cambia de un contenido a otro con un fundido cuando cambia su valor. | Miniatura de las tarjetas de `PantallaInicio` |
+| `dropShadow` / `innerShadow` | Sombras con forma, color, difuminado y desplazamiento propios: `dropShadow` por fuera (detrás) e `innerShadow` por dentro (pegada a los bordes). Con color blanco sirven como brillo. | Tarjetas de `PantallaInicio` |
 | `Dialog` | Ventana encima de la pantalla actual; con `usePlatformDefaultWidth = false` ocupa toda la pantalla. | `VisorPagina` |
 | `detectTransformGestures` / `detectTapGestures` | Pellizcar, arrastrar y doble toque. | `ImagenConZoom` |
 | `selectable` + `selectableGroup` | Opciones de las que se elige una (como botones de radio), con su significado para TalkBack. | `PantallaFiltros` |
@@ -980,7 +1016,7 @@ La app maneja fotos de documentos de estudiantes (tareas, carnés, notas), así 
 | Tema | Cómo está |
 |---|---|
 | **Internet** | La app no tiene el permiso `INTERNET` (`tools:node="remove"` lo borra aunque una librería lo pida). Android no le deja abrir ninguna conexión: nada sale del celular por la app. |
-| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargar". Sin ubicación, contactos, micrófono ni archivos del usuario. **Importar** usa el selector de fotos del sistema: la app solo recibe las fotos que el estudiante elige, sin permiso de galería. |
+| **Permisos** | Solo `CAMERA`, pedido al entrar a la cámara. El sonido de la bienvenida no necesita permisos. `WRITE_EXTERNAL_STORAGE` solo existe en Android 9 o menos, para "Descargar". Sin ubicación, contactos, micrófono ni archivos del usuario. **Importar** usa el selector de fotos del sistema: la app solo recibe las fotos que el estudiante elige, sin permiso de galería. |
 | **Dónde quedan los archivos** | En la carpeta privada de la app (`files/` y `cache/`): otras apps no pueden leerla. |
 | **Compartir y Abrir** | El `FileProvider` solo expone `files/pdfs/`, nunca las fotos. Cada vez da permiso de **solo lectura** de **un** PDF a la app que el usuario elige (`FLAG_GRANT_READ_URI_PERMISSION`), y no está exportado (`exported="false"`): ninguna app puede pedirle archivos por su cuenta. |
 | **Datos ocultos en el PDF** | Revisado en un PDF real del OPPO: sin autor, sin fechas, sin programa creador, sin archivos adjuntos ni JavaScript. La foto de adentro **no tiene EXIF**: ni ubicación GPS ni modelo del celular (OpenCV guarda un JPEG limpio). La cámara tampoco guarda la ubicación (no se usa `setLocation`). |
@@ -1076,7 +1112,7 @@ Procesar una página de 12 MP en el Moto g22 (gama baja) tardaba 16,4 s con el u
 - [ ] Deslizadores de brillo y contraste en la pantalla de filtros (opcional, como en la referencia).
 - [x] **Detección de la hoja en vivo** en la cámara (área azul y "Mantén la cámara fija").
 - [x] **Versión 1.2** (`versionCode` 3).
-- [x] **Tarjetas nuevas en Inicio:** miniatura de la primera página (guardada en disco para que salga al instante), azul oscuro al 70% con sombra y menú con Compartir, Descargar y Borrar. Cerrar y la perilla con el mismo degradado, la bienvenida más oscura, los botones principales un poco más oscuros y el fondo de Inicio en degradado de blanco a gris claro.
+- [x] **Tarjetas nuevas en Inicio:** miniatura de la primera página (guardada en disco para que salga al instante), azul oscuro al 70% con sombra y menú con Compartir, Descargar y Borrar. Cerrar y la perilla con el mismo degradado, la bienvenida más oscura, los botones principales un poco más oscuros, el fondo de Inicio en degradado de blanco a gris claro, sombra de las tarjetas más marcada, ícono de la app y bienvenida más oscuros, paso suave de la pantalla del sistema a la bienvenida y sonido al aparecer el "+". Tarjetas con estilo de vidrio en relieve: brillo arriba a la izquierda, sombra abajo a la derecha y bisel por dentro.
 - [ ] Girar una página 90° desde Revisión.
 - [ ] Reordenar páginas.
 - [ ] Botón de flash o linterna para aulas con poca luz.

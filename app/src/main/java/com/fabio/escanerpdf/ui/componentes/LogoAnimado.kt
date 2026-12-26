@@ -7,14 +7,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import com.fabio.escanerpdf.R
-import com.fabio.escanerpdf.ui.theme.AzulBotonMedio
-import com.fabio.escanerpdf.ui.theme.AzulSuaveBorde
+import com.fabio.escanerpdf.ui.theme.AzulBotonClaro
+import com.fabio.escanerpdf.ui.theme.AzulBotonOscuro
 
-val DegradadoAzulado = Brush.verticalGradient(listOf(AzulSuaveBorde, AzulBotonMedio))
+val DegradadoAzulado = Brush.verticalGradient(listOf(AzulBotonClaro, AzulBotonOscuro))
+val ResplandorLogo = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.75f), Color.Transparent))
 
 private const val ANCHO_LOGO = 292f
 private const val ALTO_LOGO = 326f
